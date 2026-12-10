@@ -1,0 +1,12 @@
+{
+  "findings.recall.high": 0.90,
+  "findings.precision": 0.75,
+  "findings.level_agreement": 0.80,
+  "citation.pass_rate": 1.0,
+  "citation.dropped_ratio_max": 0.05,
+  "classify.accuracy": 0.92,
+  "segmentation.f1": 0.95,
+  "law_search.recall@5": 0.85,
+  "law_search.mrr@10": 0.70,
+  "perf.p95_seconds_20pages": 300
+}

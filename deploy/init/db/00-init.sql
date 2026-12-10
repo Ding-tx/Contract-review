@@ -1,0 +1,11 @@
+-- PostgreSQL 首次启动时执行（只执行一次；修改后需删除 pg_data 卷才会重跑，开发期请改用迁移）
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE SCHEMA IF NOT EXISTS auth;
+CREATE SCHEMA IF NOT EXISTS contract_review;
+CREATE SCHEMA IF NOT EXISTS law_kb;
+CREATE DATABASE adp_test;
+\connect adp_test
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE SCHEMA IF NOT EXISTS auth;
+CREATE SCHEMA IF NOT EXISTS contract_review;
+CREATE SCHEMA IF NOT EXISTS law_kb;

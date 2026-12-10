@@ -1,0 +1,224 @@
+openapi: 3.1.0
+info:
+  title: contract-review API
+  version: 0.1.0
+  description: 合同初审助手。所有响应使用统一包络 {code, message, data, trace_id}。frozen 字段为 true 的接口修改前需人工确认。
+  x-frozen: false
+servers: [{url: http://localhost:8101}]
+security: [{bearerAuth: []}]
+paths:
+  /healthz:
+    get: {security: [], summary: 存活检查, responses: {"200": {description: ok}}}
+  /readyz:
+    get: {security: [], summary: 就绪检查, responses: {"200": {description: ok}, "503": {description: 依赖不可用}}}
+  /api/v1/auth/login:
+    post:
+      security: []
+      summary: 登录，返回 JWT（由 adp_core.auth 提供）
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [username, password], properties: {username: {type: string}, password: {type: string}}}}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/Envelope'}, {type: object, properties: {data: {type: object, required: [access_token, expires_in, role], properties: {access_token: {type: string}, expires_in: {type: integer}, role: {type: string}}}}}]}}}}
+        "401": {$ref: '#/components/responses/Error'}
+  /api/v1/contracts:
+    post:
+      summary: 上传合同
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+                title: {type: string}
+                contract_type: {$ref: '#/components/schemas/ContractType'}
+                stance: {type: string, enum: [party_a, party_b, neutral], default: neutral}
+      responses:
+        "200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/ContractEnvelope'}}}}
+        "400": {$ref: '#/components/responses/Error'}
+        "413": {$ref: '#/components/responses/Error'}
+    get:
+      summary: 合同列表
+      parameters:
+        - {name: page, in: query, schema: {type: integer, default: 1, minimum: 1}}
+        - {name: page_size, in: query, schema: {type: integer, default: 20, maximum: 100}}
+        - {name: keyword, in: query, schema: {type: string}}
+      responses:
+        "200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/ContractPageEnvelope'}}}}
+  /api/v1/contracts/{contract_id}:
+    get:
+      summary: 合同详情（含解析后的条款树，需审查完成后才有）
+      parameters: [{$ref: '#/components/parameters/ContractId'}]
+      responses:
+        "200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/ContractEnvelope'}}}}
+        "404": {$ref: '#/components/responses/Error'}
+  /api/v1/reviews:
+    post:
+      summary: 创建审查任务（异步）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contract_id]
+              properties:
+                contract_id: {type: string, format: uuid}
+                checklist_version: {type: string, description: 不填用当前激活版本}
+                callback_url: {type: string, format: uri}
+      responses:
+        "200": {description: 已创建, content: {application/json: {schema: {$ref: '#/components/schemas/TaskEnvelope'}}}}
+  /api/v1/reviews/{task_id}:
+    get:
+      summary: 查询任务状态与结果
+      parameters: [{$ref: '#/components/parameters/TaskId'}]
+      responses:
+        "200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/TaskEnvelope'}}}}
+        "404": {$ref: '#/components/responses/Error'}
+  /api/v1/reviews/{task_id}/cancel:
+    post:
+      summary: 取消任务
+      parameters: [{$ref: '#/components/parameters/TaskId'}]
+      responses: {"200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/TaskEnvelope'}}}}}
+  /api/v1/reviews/{task_id}/findings:
+    get:
+      summary: 审查意见列表
+      parameters:
+        - {$ref: '#/components/parameters/TaskId'}
+        - {name: risk_level, in: query, schema: {type: string, enum: [high, medium, low]}}
+      responses:
+        "200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/FindingListEnvelope'}}}}
+  /api/v1/reviews/{task_id}/annotated.docx:
+    get:
+      summary: 下载批注版 Word
+      parameters: [{$ref: '#/components/parameters/TaskId'}]
+      responses:
+        "200": {description: docx 文件, content: {application/vnd.openxmlformats-officedocument.wordprocessingml.document: {schema: {type: string, format: binary}}}}
+        "409": {$ref: '#/components/responses/Error'}
+  /api/v1/findings/{finding_id}/feedback:
+    post:
+      summary: 对意见反馈
+      parameters: [{name: finding_id, in: path, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, enum: [accept, reject, edit]}
+                edited_text: {type: string}
+                reason: {type: string, maxLength: 500}
+      responses: {"200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/EmptyEnvelope'}}}}}
+  /api/v1/checklists:
+    post:
+      summary: 导入审查清单（YAML）
+      requestBody:
+        required: true
+        content: {multipart/form-data: {schema: {type: object, required: [file], properties: {file: {type: string, format: binary}, activate: {type: boolean, default: false}}}}}
+      responses: {"200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/EmptyEnvelope'}}}}}
+    get:
+      summary: 清单列表
+      responses: {"200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/EmptyEnvelope'}}}}}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    ContractId: {name: contract_id, in: path, required: true, schema: {type: string, format: uuid}}
+    TaskId: {name: task_id, in: path, required: true, schema: {type: string, format: uuid}}
+  responses:
+    Error:
+      description: 错误
+      content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+  schemas:
+    ContractType: {type: string, enum: [purchase, sales, tech_service, lease, labor_outsourcing, nda, loan_guarantee, other]}
+    Contract:
+      type: object
+      required: [id, title, file_type, stance, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        file_type: {type: string, enum: [docx, pdf]}
+        page_count: {type: [integer, "null"]}
+        contract_type: {oneOf: [{$ref: '#/components/schemas/ContractType'}, {type: "null"}]}
+        stance: {type: string}
+        latest_task_id: {type: [string, "null"], format: uuid}
+        created_at: {type: string, format: date-time}
+    ReviewTask:
+      type: object
+      required: [id, contract_id, status, progress]
+      properties:
+        id: {type: string, format: uuid}
+        contract_id: {type: string, format: uuid}
+        status: {type: string, enum: [pending, parsing, reviewing, exporting, succeeded, failed, cancelled]}
+        progress: {type: integer, minimum: 0, maximum: 100}
+        stats:
+          type: object
+          properties:
+            findings: {type: integer}
+            high: {type: integer}
+            medium: {type: integer}
+            low: {type: integer}
+            citation_dropped: {type: integer}
+            duration_ms: {type: integer}
+        error_code: {type: [integer, "null"]}
+        error_message: {type: [string, "null"]}
+        created_at: {type: string, format: date-time}
+        finished_at: {type: [string, "null"], format: date-time}
+    LawRef:
+      type: object
+      required: [law_id, article_no, title, validity]
+      properties:
+        law_id: {type: string}
+        article_no: {type: string}
+        title: {type: string, description: "《中华人民共和国民法典》第五百八十五条"}
+        validity: {type: string}
+    Finding:
+      type: object
+      required: [id, source, verdict, title, reason, clause_ids, citation_status]
+      properties:
+        id: {type: string, format: uuid}
+        source: {type: string, enum: [rule, checklist, agent]}
+        checklist_item_id: {type: [string, "null"]}
+        verdict: {type: string, enum: [risk, missing, ok, na]}
+        risk_level: {type: [string, "null"], enum: [high, medium, low, null]}
+        title: {type: string}
+        clause_ids: {type: array, items: {type: string}}
+        quote: {type: [string, "null"]}
+        locator: {type: [object, "null"]}
+        reason: {type: string}
+        suggestion: {type: [string, "null"]}
+        law_refs: {type: array, items: {$ref: '#/components/schemas/LawRef'}}
+        citation_status: {type: string, enum: [verified, fuzzy_fixed, law_unverified]}
+        feedback: {type: [string, "null"], enum: [accept, reject, edit, null]}
+    Envelope:
+      type: object
+      required: [code, message, trace_id]
+      properties:
+        code: {type: integer}
+        message: {type: string}
+        trace_id: {type: string}
+    ErrorEnvelope:
+      allOf: [{$ref: '#/components/schemas/Envelope'}, {type: object, properties: {data: {type: "null"}}}]
+    EmptyEnvelope:
+      allOf: [{$ref: '#/components/schemas/Envelope'}, {type: object, properties: {data: {type: [object, "null"]}}}]
+    ContractEnvelope:
+      allOf: [{$ref: '#/components/schemas/Envelope'}, {type: object, properties: {data: {$ref: '#/components/schemas/Contract'}}}]
+    ContractPageEnvelope:
+      allOf:
+        - {$ref: '#/components/schemas/Envelope'}
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                items: {type: array, items: {$ref: '#/components/schemas/Contract'}}
+                total: {type: integer}
+    TaskEnvelope:
+      allOf: [{$ref: '#/components/schemas/Envelope'}, {type: object, properties: {data: {$ref: '#/components/schemas/ReviewTask'}}}]
+    FindingListEnvelope:
+      allOf: [{$ref: '#/components/schemas/Envelope'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/Finding'}}}}]

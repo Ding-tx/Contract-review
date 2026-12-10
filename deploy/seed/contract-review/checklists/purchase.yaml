@@ -1,0 +1,44 @@
+# 采购合同审查清单样例（完整清单约 30 项，由法务主管提供，此处 5 项示意格式）
+contract_type: purchase
+version: "2025.06"
+items:
+  - id: PUR-003
+    name: 标的物描述明确性
+    description: 品名、规格型号、数量、单价是否明确，是否有附件清单且附件已签署
+    locate_hints: [标的, 规格, 型号, 数量, 单价, 附件]
+    stance_sensitive: false
+    critical: true
+    needs_law: false
+    risk_rules: 规格型号缺失或以"详见附件"但附件缺失 → 高
+  - id: PUR-007
+    name: 违约责任对等性
+    description: 双方违约责任是否对等，我方违约金比例是否明显高于对方
+    locate_hints: [违约, 违约金, 赔偿, 滞纳金]
+    stance_sensitive: true
+    critical: true
+    needs_law: true
+    risk_rules: 我方违约金 > 合同总额 20% 或对方无对等违约责任 → 高；比例差 3 倍以上 → 中
+  - id: PUR-012
+    name: 质量标准与验收
+    description: 是否约定质量标准、验收方式、验收期限和质量异议期
+    locate_hints: [质量, 验收, 检验, 异议]
+    stance_sensitive: false
+    critical: true
+    needs_law: true
+    risk_rules: 未约定验收期限或异议期 → 高
+  - id: PUR-015
+    name: 争议解决
+    description: 管辖法院或仲裁机构是否明确，是否对我方不利
+    locate_hints: [争议, 管辖, 仲裁, 法院]
+    stance_sensitive: true
+    critical: false
+    needs_law: false
+    risk_rules: 约定对方所在地管辖 → 中；仲裁与诉讼并存导致约定无效 → 高
+  - id: PUR-020
+    name: 知识产权担保
+    description: 供方是否承诺标的物不侵犯第三方知识产权并承担相应责任
+    locate_hints: [知识产权, 专利, 侵权, 第三方]
+    stance_sensitive: true
+    critical: false
+    needs_law: false
+    risk_rules: 无知识产权担保条款且标的含软件或技术 → 中
