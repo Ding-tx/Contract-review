@@ -1,0 +1,5 @@
+{"query":"约定的违约金过分高于造成的损失 请求调整","expected":[{"law_id":"civil-code-2020","article_no":"585"}],"tags":["违约责任"]}
+{"query":"格式条款 提供方 免除自身责任 无效","expected":[{"law_id":"civil-code-2020","article_no":"497"},{"law_id":"civil-code-2020","article_no":"496"}],"tags":["格式条款"]}
+{"query":"租赁期限不得超过二十年","expected":[{"law_id":"civil-code-2020","article_no":"705"}],"tags":["租赁"]}
+{"query":"定金和违约金 不能同时适用","expected":[{"law_id":"civil-code-2020","article_no":"588"}],"tags":["违约责任"]}
+{"query":"保证期间 没有约定 六个月","expected":[{"law_id":"civil-code-2020","article_no":"692"}],"tags":["担保"]}

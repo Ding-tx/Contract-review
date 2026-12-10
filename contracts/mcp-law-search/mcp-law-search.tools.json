@@ -1,0 +1,95 @@
+{
+  "server": {"name": "mcp-law-search", "version": "0.1.0", "transport": "streamable-http", "path": "/mcp", "auth": "bearer", "frozen": false},
+  "tools": [
+    {
+      "name": "search_law",
+      "description": "在法规库中检索与问题相关的法律条文。返回按相关度排序的条文，每条包含法规名称、条号、内容和效力状态。只返回现行有效条文，除非 include_invalid=true。",
+      "inputSchema": {
+        "type": "object",
+        "required": ["query"],
+        "properties": {
+          "query": {"type": "string", "minLength": 2, "maxLength": 500, "description": "自然语言问题或关键词，如：违约金过高 调整"},
+          "top_k": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5},
+          "levels": {"type": "array", "items": {"type": "string", "enum": ["法律", "行政法规", "司法解释", "部门规章", "地方性法规"]}, "description": "限定法规层级，不填为全部"},
+          "include_invalid": {"type": "boolean", "default": false}
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["results"],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["law_id", "law_name", "article_no", "article_label", "content", "validity", "score"],
+              "properties": {
+                "law_id": {"type": "string"},
+                "law_name": {"type": "string"},
+                "article_no": {"type": "string"},
+                "article_label": {"type": "string"},
+                "chapter_path": {"type": ["string", "null"]},
+                "content": {"type": "string"},
+                "validity": {"type": "string", "enum": ["现行有效", "已修改", "已废止", "尚未生效"]},
+                "effective_date": {"type": ["string", "null"], "format": "date"},
+                "score": {"type": "number"}
+              }
+            }
+          },
+          "kb_version": {"type": "string"}
+        }
+      }
+    },
+    {
+      "name": "get_article",
+      "description": "按法规 ID 和条号获取条文全文与效力信息。article_no 使用阿拉伯数字。",
+      "inputSchema": {
+        "type": "object",
+        "required": ["law_id", "article_no"],
+        "properties": {
+          "law_id": {"type": "string"},
+          "article_no": {"type": "string", "pattern": "^[0-9]+(-[0-9]+)?$"}
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["found"],
+        "properties": {
+          "found": {"type": "boolean"},
+          "law_name": {"type": "string"},
+          "article_label": {"type": "string"},
+          "content": {"type": "string"},
+          "validity": {"type": "string"},
+          "effective_date": {"type": ["string", "null"]},
+          "related_interpretations": {"type": "array", "items": {"type": "object", "properties": {"law_id": {"type": "string"}, "article_no": {"type": "string"}, "law_name": {"type": "string"}}}}
+        }
+      }
+    },
+    {
+      "name": "check_validity",
+      "description": "批量检查法规引用是否有效。用于校验合同中引用的法规名称是否仍现行有效，例如合同引用了已废止的《合同法》。",
+      "inputSchema": {
+        "type": "object",
+        "required": ["citations"],
+        "properties": {
+          "citations": {"type": "array", "maxItems": 50, "items": {"type": "object", "required": ["law_name"], "properties": {"law_name": {"type": "string"}, "article_label": {"type": "string"}}}}
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["items"],
+        "properties": {
+          "items": {"type": "array", "items": {"type": "object", "required": ["law_name", "matched", "validity"], "properties": {
+            "law_name": {"type": "string"}, "matched": {"type": "boolean"}, "law_id": {"type": ["string", "null"]},
+            "validity": {"type": "string"}, "replaced_by": {"type": ["string", "null"], "description": "已废止时的替代法规名称"}}}}
+        }
+      }
+    },
+    {
+      "name": "list_sources",
+      "description": "列出法规库收录的法规清单与版本批次，便于调用方了解检索范围。",
+      "inputSchema": {"type": "object", "properties": {"level": {"type": "string"}}},
+      "outputSchema": {"type": "object", "properties": {"kb_version": {"type": "string"}, "laws": {"type": "array", "items": {"type": "object", "properties": {"law_id": {"type": "string"}, "name": {"type": "string"}, "level": {"type": "string"}, "validity": {"type": "string"}}}}}}
+    }
+  ]
+}

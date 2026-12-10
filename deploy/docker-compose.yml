@@ -1,0 +1,165 @@
+# 一键部署：make up PROFILE=infra|app|models|observability|all（docs/03-部署规范.md）
+name: contract-review
+
+x-py: &py
+  env_file: ../.env
+  networks: [adp_net]
+  restart: unless-stopped
+  user: "10001"
+x-ready: &ready
+  interval: 10s
+  timeout: 3s
+  retries: 12
+  start_period: 20s
+
+services:
+  # ================= infra =================
+  postgres:
+    image: pgvector/pgvector:pg16
+    profiles: [infra, app, all]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes: [pg_data:/var/lib/postgresql/data, ./init/db:/docker-entrypoint-initdb.d:ro]
+    healthcheck: {<<: *ready, test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]}
+    ports: ["5432:5432"]
+    networks: [adp_net]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    profiles: [infra, app, all]
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis_data:/data]
+    healthcheck: {<<: *ready, test: ["CMD", "redis-cli", "ping"]}
+    ports: ["6379:6379"]
+    networks: [adp_net]
+    restart: unless-stopped
+
+  minio:
+    image: minio/minio:latest
+    profiles: [infra, app, all]
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes: [minio_data:/data]
+    healthcheck: {<<: *ready, test: ["CMD", "mc", "ready", "local"]}
+    ports: ["9000:9000", "9001:9001"]
+    networks: [adp_net]
+    restart: unless-stopped
+
+  minio-init:
+    image: minio/mc:latest
+    profiles: [infra, app, all]
+    depends_on: {minio: {condition: service_healthy}}
+    env_file: ../.env
+    entrypoint: ["sh", "-c", "mc alias set m http://minio:9000 $${MINIO_ROOT_USER} $${MINIO_ROOT_PASSWORD} && mc mb -p m/$${ADP_S3_BUCKET}"]
+    networks: [adp_net]
+    restart: "no"
+
+  # ================= observability（可选，LANGFUSE_ENABLED=true 时使用）=================
+  # Langfuse v3 依赖 ClickHouse 等组件，官方 compose 较长。约定：任务 SK-13 之后如需启用，
+  # 将官方 docker-compose 保存为 deploy/langfuse.compose.yml，并在本文件顶部加 include，
+  # 其中所有服务加 profiles: [observability, all]。默认不启用，不影响任何任务验收。
+
+  # ================= app =================
+  contract-review-migrate:
+    <<: *py
+    build: {context: .., dockerfile: deploy/Dockerfile.python, args: {SERVICE: contract-review, MODULE: contract_review}}
+    profiles: [app, all]
+    command: ["python", "-m", "contract_review.migrate"]   # alembic upgrade head + 创建 bootstrap 管理员
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: "no"
+  mcp-law-search-migrate:
+    <<: *py
+    build: {context: .., dockerfile: deploy/Dockerfile.python, args: {SERVICE: mcp-law-search, MODULE: mcp_law_search}}
+    profiles: [app, all]
+    command: ["python", "-m", "mcp_law_search.migrate"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: "no"
+  mcp-law-search:
+    <<: *py
+    build: {context: .., dockerfile: deploy/Dockerfile.python, args: {SERVICE: mcp-law-search, MODULE: mcp_law_search}}
+    profiles: [app, all]
+    environment: {PORT: "8201"}
+    ports: ["8201:8201"]
+    depends_on:
+      mcp-law-search-migrate: {condition: service_completed_successfully}
+    healthcheck: {<<: *ready, test: ["CMD", "curl", "-fsS", "http://localhost:8201/readyz"]}
+  contract-review-api:
+    <<: *py
+    build: {context: .., dockerfile: deploy/Dockerfile.python, args: {SERVICE: contract-review, MODULE: contract_review}}
+    profiles: [app, all]
+    environment: {PORT: "8101"}
+    ports: ["8101:8101"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      minio-init: {condition: service_completed_successfully}
+      contract-review-migrate: {condition: service_completed_successfully}
+    healthcheck: {<<: *ready, test: ["CMD", "curl", "-fsS", "http://localhost:8101/readyz"]}
+  contract-review-worker:
+    <<: *py
+    build: {context: .., dockerfile: deploy/Dockerfile.python, args: {SERVICE: contract-review, MODULE: contract_review}}
+    profiles: [app, all]
+    command: ["celery", "-A", "contract_review.workers.celery_app", "worker", "-l", "INFO", "-c", "4"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      minio-init: {condition: service_completed_successfully}
+      contract-review-migrate: {condition: service_completed_successfully}
+      mcp-law-search: {condition: service_healthy}
+    healthcheck: {<<: *ready, test: ["CMD-SHELL", "celery -A contract_review.workers.celery_app inspect ping -d celery@$$HOSTNAME"]}
+    deploy: {resources: {limits: {cpus: '4', memory: 6g}}}
+
+  # MinerU 文档解析（GPU）。CR_MINERU_MODE=mock 时不需要启动。
+  # 镜像按 MinerU 官方文档自行构建（docker/ 目录提供 Dockerfile），构建后 tag 为 adp/mineru:local。
+  mineru:
+    image: adp/mineru:local
+    profiles: [models, all]
+    command: ["mineru-api", "--host", "0.0.0.0", "--port", "8300"]
+    volumes: [model_cache:/root/.cache]
+    deploy: {resources: {reservations: {devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]}}}
+    healthcheck: {<<: *ready, start_period: 300s, test: ["CMD", "curl", "-fsS", "http://localhost:8300/docs"]}
+    ports: ["8300:8300"]
+    networks: [adp_net]
+
+  # ================= models（需要 NVIDIA GPU）=================
+  vllm-chat:
+    image: vllm/vllm-openai:latest
+    profiles: [models, all]
+    command: >
+      --model /models/qwen3-32b-awq --served-model-name qwen3-32b
+      --max-model-len 32768 --gpu-memory-utilization 0.90
+      --tensor-parallel-size ${VLLM_TP:-2}
+      --enable-auto-tool-choice --tool-call-parser hermes
+    volumes: ["${MODEL_DIR}:/models:ro", model_cache:/root/.cache]
+    deploy: {resources: {reservations: {devices: [{driver: nvidia, count: all, capabilities: [gpu]}]}}}
+    healthcheck: {<<: *ready, start_period: 600s, test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]}
+    ports: ["8000:8000"]
+    networks: [adp_net]
+
+  vllm-embed:
+    image: vllm/vllm-openai:latest
+    profiles: [models, all]
+    command: >
+      --model /models/bge-m3 --served-model-name bge-m3 --task embed --port 8001
+      --gpu-memory-utilization 0.08
+    volumes: ["${MODEL_DIR}:/models:ro"]
+    deploy: {resources: {reservations: {devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]}}}
+    healthcheck: {<<: *ready, start_period: 300s, test: ["CMD", "curl", "-fsS", "http://localhost:8001/health"]}
+    networks: [adp_net]
+  # rerank：使用 vLLM 的 score 任务或 text-embeddings-inference，SK-13 后按实际部署补充
+
+networks:
+  adp_net: {}
+
+volumes:
+  pg_data: {}
+  redis_data: {}
+  minio_data: {}
+  model_cache: {}
