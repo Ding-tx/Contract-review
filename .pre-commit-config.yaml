@@ -1,9 +1,9 @@
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.8.0   # 首次安装后执行 pre-commit autoupdate
-    hooks: [{id: ruff, args: [--fix]}, {id: ruff-format}]
+    rev: v0.17.7   # 首次安装后执行 pre-commit autoupdate
+    hooks: [{id: ruff-check, args: [--fix]}, {id: ruff-format}]
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v5.0.0
+    rev: v6.0.0
     hooks:
       - {id: check-yaml, args: [--allow-multiple-documents]}
       - {id: detect-private-key}

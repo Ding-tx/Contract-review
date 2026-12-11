@@ -10,7 +10,7 @@
 > 仓库中已经存在：CLAUDE.md、AGENTS.md、Makefile、pyproject.toml、.env.example、.gitignore、.pre-commit-config.yaml、deploy/、contracts/、evals/、docs/。不要删除或重写它们，只按任务补充。
 
 ### M0.1 工具链
-- [ ] **SK-01 初始化 workspace 与 git**
+- [x] **SK-01 初始化 workspace 与 git**
   - 依赖：无
   - 文件范围：`uv.lock`（生成）、`scripts/__init__.py`
   - 参考：docs/02-工程规范.md §1
@@ -18,7 +18,7 @@
     1. `git init`（若尚未初始化），首个 commit 只包含现有文档与配置
     2. `uv sync --all-packages` 成功并提交 `uv.lock`
     3. `make lint`、`make test-fast` 在没有任何代码时通过
-- [ ] **SK-02 创建共享包骨架**
+- [x] **SK-02 创建共享包骨架**
   - 依赖：SK-01
   - 文件范围：`packages/core/`、`packages/llm/`、`packages/mcp_kit/`、`packages/eval_kit/`
   - 参考：docs/02-工程规范.md §1、根 pyproject.toml 的 `[tool.importlinter]`
@@ -26,7 +26,7 @@
     1. 每个包有 `pyproject.toml`（hatchling、src 布局）、`src/<导入名>/__init__.py`、`tests/unit/test_import.py`
     2. `make lint` 通过（含 lint-imports）
     3. 临时写一个违反契约的 import，确认 `lint-imports` 报错后删除，过程写入 PROGRESS
-- [ ] **SK-03 回填版本表**
+- [x] **SK-03 回填版本表**
   - 依赖：SK-02
   - 文件范围：`docs/02-工程规范.md` §2
   - 完成标准：锁定版本列与 `uv.lock` 一致
