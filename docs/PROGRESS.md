@@ -1,10 +1,12 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 0 / M0.4（M0.1～M0.3 已完成：SK-01～SK-10）
-- 下一个任务：SK-11
+- 当前阶段 / 里程碑：阶段 0 任务全部完成（SK-01～SK-14）；待人确认后打 tag `v0.1-skeleton`，随后进入阶段 1 / M1
+- 下一个任务：CR-01
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
+  - 待人工验收：阶段 0 验收后打 tag `v0.1-skeleton`（AI 未打 tag，等人确认）
+  - 待验证：CI 工作流在 GitHub Actions 上的首次运行结果（见 SK-14）
   - 待验证：部署规范 §8 第 5 条"断开 Redis 后 /readyz 返回 503 并指明 redis"需要带 redis 就绪检查的服务，CR-01 创建 contract-review-api 后验证（见 SK-13 日志）
 - 评测最新结果：未建立
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 purchase=2025.06
