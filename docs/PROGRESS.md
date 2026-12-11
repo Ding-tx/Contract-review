@@ -184,3 +184,10 @@
   - `api_key_env` 指向的变量为空时 openai SDK 直接报"Missing credentials"，被映射成 20004（测试暴露）；改为空时用占位 key `EMPTY`（vLLM 默认不校验）。
 - 新增依赖 / 配置 / 表字段：adp-llm 新增 `openai`（OpenAI 兼容协议，ADR-0002）、`httpx`（rerank）、`jinja2`（Prompt 模板，规范指定）、`pyyaml`（FakeLLM fixture），可选 extra `langfuse>=3,<4`；dev 组新增 `types-PyYAML`（mypy 存根）
 - 下一步：SK-10
+
+## 2026-12-11 · SK-05 修复：模块级 logger 不跟随 configure_logging
+- 状态：完成
+- 现象：写 SK-10 审计日志测试时发现，模块顶部的 `_log = get_logger(__name__)` 在 `configure_logging()` 之前创建，之后的配置对它不生效（输出走 structlog 默认格式，缺 service / JSON）。原因是 `get_logger` 里调用了 `.bind(logger=name)`，导入时就按默认配置生成了 logger。生产中所有模块级 logger 都会受影响。
+- 修复：`get_logger` 改为 `structlog.get_logger(logger_name=name)` 保持惰性代理，由 processor 改名输出为 `logger` 字段（直接用 `logger=` 会与 `structlog.wrap_logger` 参数冲突）。
+- 验证：复现测试 `test_module_level_logger_created_before_configure_uses_new_config` 修复前失败、修复后通过；`make test-fast` 全绿
+- 新增依赖 / 配置 / 表字段：无
