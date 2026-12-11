@@ -1,8 +1,8 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 0 / M0.3（M0.1 工具链、M0.2 adp_core 已完成：SK-01～SK-08）
-- 下一个任务：SK-09
+- 当前阶段 / 里程碑：阶段 0 / M0.4（M0.1～M0.3 已完成：SK-01～SK-10）
+- 下一个任务：SK-11
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
   - 待验证：Docker Hub 拉不到 `minio/minio`、`minio/mc`，compose 的 minio / minio-init 无法启动；`S3Storage` 对真实 MinIO 的集成测试待镜像问题解决后重跑（SK-13 处理，需人决定镜像来源），见 SK-07 日志
@@ -191,3 +191,23 @@
 - 修复：`get_logger` 改为 `structlog.get_logger(logger_name=name)` 保持惰性代理，由 processor 改名输出为 `logger` 字段（直接用 `logger=` 会与 `structlog.wrap_logger` 参数冲突）。
 - 验证：复现测试 `test_module_level_logger_created_before_configure_uses_new_config` 修复前失败、修复后通过；`make test-fast` 全绿
 - 新增依赖 / 配置 / 表字段：无
+
+## 2026-12-11 · SK-10 MCP 工具包
+- 状态：完成
+- 改动：`packages/mcp_kit/src/adp_mcp_kit/{server.py,client.py,auth.py,audit.py,testing.py,__init__.py}`；测试 `packages/mcp_kit/tests/unit/{test_schema_diff.py,test_server_client.py}`、fixture `tests/fixtures/demo.tools.json`；`packages/mcp_kit/pyproject.toml`、`uv.lock`；`docs/02-工程规范.md` 版本表
+- 设计要点：
+  - `create_mcp_app(name, tools_schema_path, strict=True, tokens_env=...)` 返回 `McpApp`：`@mcp.tool()` 注册工具；`mcp.lifespan()` 放进宿主 FastAPI 的 lifespan，启动时比对已注册工具与 `contracts/*.tools.json`（strict 不一致抛 `ToolSchemaMismatchError`，`strict=False` 只告警），并运行 Streamable HTTP 会话管理器；`app.mount("/", mcp)` 放在其他路由之后，端点 `/mcp`。传输使用 stateless + JSON 响应，便于多副本。
+  - 鉴权：`BearerAuthMiddleware`，token 来自 `tokens_env`（逗号分隔，经 `env_value` 读取），常量时间比较，失败 401。容器内 Host 头是服务名，关闭 SDK 的 DNS rebinding 校验（靠 token 鉴权）。
+  - 审计：`AuditMiddleware`（SDK 的 ServerMiddleware）对 `tools/call` 记 `mcp_tool_call`：caller（token 的 sha256 前 8 位，不记 token）、tool、ok、error_type、duration_ms，不记参数；同时把 `_meta.trace_id` 设为当前 trace_id。
+  - `McpClient(url, token, timeout_s).call(tool, args)`：Bearer 头、`_meta.trace_id` 透传、整体超时抛 `McpTimeoutError`；工具 isError / 连接失败抛 `McpCallError`；返回 structuredContent 或解析文本 JSON。
+  - `assert_tools_match(server_factory, schema_path)` 与启动校验共用 `diff_tool_schemas`：比对工具名、required、属性类型（实现可额外允许 null，对应 Python 可选参数）。
+- 验证：
+  - `make lint` ✅（mypy 47 个文件无问题，lint-imports KEPT）
+  - `make test-fast`：87 passed（adp_mcp_kit 新增 12 个：端到端调用 + trace 透传 + 审计字段且不含参数与 token、无 token / 错误 token 401、工具报错、客户端超时、strict 启动失败、非 strict 告警、Schema 差异各类情况）
+- 完成标准逐条：1 ✅ 2 ✅ 3 ✅ 4 ✅
+- 坑：
+  - MCP SDK 最新为 2.3.x，版本基线是 2.0.x，因此约束 `>=2.0,<2.1`（锁定 2.0.1）。SDK 2.x 已把 FastMCP 更名为 `mcp.server.mcpserver.MCPServer`，客户端为 `mcp.client.Client`，HTTP 层基于 httpx2。
+  - `RequestParamsMeta` 是允许额外键的 TypedDict（PEP 728），mypy 还不支持，传 `trace_id` 时用 cast。
+  - 写审计测试时发现 SK-05 的模块级 logger 问题，已单独修复（见上一节）。
+- 新增依赖 / 配置 / 表字段：adp-mcp-kit 新增 `mcp>=2.0,<2.1`（规范指定）、`httpx2`（MCP SDK 客户端要求的 HTTP 库，McpClient 需要构造带鉴权头的客户端）
+- 下一步：SK-11

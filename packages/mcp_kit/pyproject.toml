@@ -3,7 +3,11 @@ name = "adp-mcp-kit"
 version = "0.1.0"
 description = "MCP Server / Client 工具包"
 requires-python = ">=3.12,<3.13"
-dependencies = ["adp-core"]
+dependencies = [
+    "adp-core",
+    "httpx2>=2.18.1",
+    "mcp>=2.0,<2.1",
+]
 
 [tool.uv.sources]
 adp-core = { workspace = true }
