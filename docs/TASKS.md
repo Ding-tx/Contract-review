@@ -55,7 +55,7 @@
     1. async engine、session 依赖、按 schema 的 DeclarativeBase 工厂
     2. storage 提供 put/get/presign/delete，并有内存实现 `InMemoryStorage` 供单测
     3. 集成测试：在 `adp_test` 库建表读写成功（`@pytest.mark.integration`）
-- [ ] **SK-08 认证**
+- [x] **SK-08 认证**
   - 文件范围：`adp_core/auth/`（模型、迁移辅助、路由工厂、依赖）
   - 参考：docs/02-工程规范.md §7
   - 完成标准：

@@ -1,8 +1,8 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 0 / M0.2（M0.1 工具链已完成：SK-01～SK-03）
-- 下一个任务：SK-04
+- 当前阶段 / 里程碑：阶段 0 / M0.3（M0.1 工具链、M0.2 adp_core 已完成：SK-01～SK-08）
+- 下一个任务：SK-09
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
   - 【需人工确认】未知异常与 /readyz 失败使用错误码 10000（工程规范 §6 未定义），见 SK-06 日志
@@ -133,3 +133,23 @@
   - **Docker Hub 上已拉不到 `minio/minio` 和 `minio/mc`**（`pull access denied`），compose 的 minio、minio-init 服务目前无法启动；`pgvector/pgvector:pg16`、`redis:7-alpine` 正常。这影响 SK-13，已写入待验证清单，SK-13 时需要人决定镜像来源。
 - 新增依赖 / 配置 / 表字段：adp-core 新增 `sqlalchemy[asyncio]`（规范指定）、`asyncpg`（规范指定异步驱动）、`aiobotocore`（S3 / MinIO 异步客户端，支持 presign，无需额外服务端 SDK）
 - 下一步：SK-08
+
+## 2026-12-11 · SK-08 认证
+- 状态：完成（M0.2 里程碑结束）
+- 改动：`packages/core/src/adp_core/auth/{__init__.py,models.py,security.py,store.py,deps.py,router.py}`；测试 `tests/unit/test_auth.py`、`tests/integration/test_auth_integration.py`；`packages/core/pyproject.toml`、`uv.lock`
+- 设计要点：
+  - 模型：`auth.users` 按工程规范 §7 字段；迁移辅助 `create_auth_tables(op.get_bind())` / `drop_auth_tables(...)`（checkfirst，供 CR-02 的 Alembic 迁移调用）。
+  - 安全：argon2id 哈希；JWT HS256，载荷 `sub`、`tenant_id`、`role`、`iat`、`exp`，解码时强制要求 exp / sub / tenant_id / role。
+  - 路由：`make_auth_router(user_store)` 提供 `POST /api/v1/auth/login`，返回 `{access_token, expires_in, role}`（与 contracts 一致）；用户不存在、停用、密码错误统一返回 401 + 10002"用户名或密码错误"。`install_auth(app, settings, user_store)` 写入 JWT 配置并挂载路由。
+  - 用户查询抽象为 `UserStore` Protocol，`SqlUserStore(session)` 为 PG 实现，单测用内存实现。
+  - 依赖：`require_role(*roles)`（无 token / 过期 / 伪造 → 10002，角色不足 → 10003）；`require_service_token(env_name)` 读取逗号分隔 token（经 pydantic-settings 读取，不直接用 os.getenv），常量时间比较，调用方 `role="service"`。
+  - `ensure_bootstrap_admin(session, settings)` 幂等，返回是否新建。
+- 验证：
+  - `make lint` ✅（mypy 33 个文件无问题，lint-imports KEPT）
+  - `make test-fast`：50 passed（新增 10 个：正确登录含 JWT 载荷、错误密码 / 不存在 / 停用、过期 token、缺失与伪造 token、角色不足 403、必需 claims、服务 token）
+  - 集成（PG 实测）：`test_bootstrap_admin_idempotent_and_login` 通过（建表两次不报错、bootstrap 第一次 True 第二次 False 且只有 1 行、真实库登录成功 / 错误密码 401）
+  - 里程碑结束 `make test`（postgres、redis 容器 + moto 代替 MinIO，`ADP_TEST_S3_ENDPOINT=http://localhost:9000`）：53 passed，覆盖率 TOTAL 99%
+- 完成标准逐条：1 ✅ 2 ✅ 3 ✅ 4 ✅
+- 坑：`router.py` 不能用 `from __future__ import annotations`，否则 `Annotated[UserStore, Depends(user_store)]` 被字符串化，FastAPI 解析不到局部变量 `user_store`，把它当成 query 参数（单测先失败暴露，返回 400 `query.store`）。
+- 新增依赖 / 配置 / 表字段：adp-core 新增 `argon2-cffi`（规范指定 argon2）、`pyjwt`（JWT HS256）；表 `auth.users`（规范 §7 已定义，由 CR-02 迁移创建）
+- 下一步：SK-09（M0.3 adp_llm）
