@@ -32,30 +32,30 @@
   - 完成标准：锁定版本列与 `uv.lock` 一致
 
 ### M0.2 adp_core
-- [ ] **SK-04 Settings**
+- [x] **SK-04 Settings**
   - 文件范围：`packages/core/src/adp_core/settings.py`、`scripts/check_env_example.py`、`scripts/check_env.py`
   - 参考：docs/02-工程规范.md §4、docs/03-部署规范.md §6
   - 完成标准：
     1. `BaseServiceSettings` 含公共字段；子类可声明自己的 env_prefix
     2. `check_env_example.py` 能发现 Settings 有而 `.env.example` 缺的字段（单测）
     3. `check_env.py` 在 `ENV=prod` 且存在 `change-me` 时退出码 1（单测）
-- [ ] **SK-05 日志与 trace**
+- [x] **SK-05 日志与 trace**
   - 文件范围：`adp_core/logging.py`、`adp_core/fastapi/middleware.py`
   - 参考：docs/02-工程规范.md §5
   - 完成标准：JSON 日志含必带字段；中间件生成或透传 `X-Trace-Id`；脱敏 processor 对规定键生效（单测断言输出）
-- [ ] **SK-06 错误码、响应包络、基础 app**
+- [x] **SK-06 错误码、响应包络、基础 app**
   - 文件范围：`adp_core/errors.py`、`adp_core/fastapi/{handlers.py,app.py}`
   - 参考：docs/02-工程规范.md §6、docs/03-部署规范.md §4
   - 完成标准：
     1. `AppError(10004)` → HTTP 404 + 包络；未知异常 → 500 且响应不含堆栈
     2. `create_base_app(readiness_checks=[...])` 提供 /healthz、/readyz；任一检查失败 /readyz 返回 503 并列出失败项
-- [ ] **SK-07 数据库、对象存储**
+- [x] **SK-07 数据库、对象存储**
   - 文件范围：`adp_core/db.py`、`adp_core/storage.py`、`adp_core/testing.py`
   - 完成标准：
     1. async engine、session 依赖、按 schema 的 DeclarativeBase 工厂
     2. storage 提供 put/get/presign/delete，并有内存实现 `InMemoryStorage` 供单测
     3. 集成测试：在 `adp_test` 库建表读写成功（`@pytest.mark.integration`）
-- [ ] **SK-08 认证**
+- [x] **SK-08 认证**
   - 文件范围：`adp_core/auth/`（模型、迁移辅助、路由工厂、依赖）
   - 参考：docs/02-工程规范.md §7
   - 完成标准：

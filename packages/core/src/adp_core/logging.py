@@ -1,0 +1,108 @@
+"""结构化日志与 trace_id（docs/02-工程规范.md §5）。
+
+- JSON 单行输出到 stdout，必带字段：``ts``、``level``、``service``、``trace_id``、``event``。
+- 脱敏 processor 对 ``REDACT_KEYS`` 中的键做掩码（含嵌套 dict / list）。
+- trace_id 保存在 contextvar 中，由 ``adp_core.fastapi.TraceMiddleware`` 在请求入口设置。
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+import uuid
+from collections.abc import MutableMapping
+from contextvars import ContextVar, Token
+from typing import Any, TextIO, cast
+
+import structlog
+from structlog.typing import EventDict, WrappedLogger
+
+REDACT_KEYS: frozenset[str] = frozenset(
+    {"phone", "id_card", "content", "text", "password", "token", "sql_result"}
+)
+"""需要掩码的日志键（大小写不敏感）。"""
+
+MASK = "***"
+
+_trace_id: ContextVar[str] = ContextVar("adp_trace_id", default="")
+_service_name: str = ""
+
+
+def new_trace_id() -> str:
+    """生成新的 trace_id（32 位十六进制）。"""
+    return uuid.uuid4().hex
+
+
+def get_trace_id() -> str:
+    """返回当前上下文的 trace_id，未设置时为空串。"""
+    return _trace_id.get()
+
+
+def set_trace_id(trace_id: str) -> Token[str]:
+    """设置当前上下文的 trace_id，返回可用于 ``reset_trace_id`` 的 token。"""
+    return _trace_id.set(trace_id)
+
+
+def reset_trace_id(token: Token[str]) -> None:
+    """恢复 ``set_trace_id`` 之前的 trace_id。"""
+    _trace_id.reset(token)
+
+
+def _redact_value(value: Any) -> Any:
+    if isinstance(value, MutableMapping):
+        return {k: (MASK if _is_sensitive(k) else _redact_value(v)) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_redact_value(v) for v in value]
+    return value
+
+
+def _is_sensitive(key: object) -> bool:
+    return isinstance(key, str) and key.lower() in REDACT_KEYS
+
+
+def redact_processor(_: WrappedLogger, __: str, event_dict: EventDict) -> EventDict:
+    """把敏感键的值替换为 ``***``（``event`` 本身不做处理）。"""
+    for key in list(event_dict):
+        if key == "event":
+            continue
+        if _is_sensitive(key):
+            event_dict[key] = MASK
+        else:
+            event_dict[key] = _redact_value(event_dict[key])
+    return event_dict
+
+
+def _add_context(_: WrappedLogger, __: str, event_dict: EventDict) -> EventDict:
+    event_dict.setdefault("service", _service_name)
+    event_dict.setdefault("trace_id", get_trace_id())
+    return event_dict
+
+
+def configure_logging(service: str, level: str = "INFO", stream: TextIO | None = None) -> None:
+    """进程启动时调用一次：配置 structlog 输出 JSON 单行日志。"""
+    global _service_name
+    _service_name = service
+    structlog.configure(
+        processors=[
+            structlog.contextvars.merge_contextvars,
+            structlog.processors.add_log_level,
+            structlog.processors.TimeStamper(fmt="iso", utc=True, key="ts"),
+            _add_context,
+            structlog.processors.format_exc_info,
+            redact_processor,
+            structlog.processors.JSONRenderer(ensure_ascii=False),
+        ],
+        wrapper_class=structlog.make_filtering_bound_logger(
+            logging.getLevelNamesMapping().get(level.upper(), logging.INFO)
+        ),
+        logger_factory=structlog.PrintLoggerFactory(file=stream or sys.stdout),
+        cache_logger_on_first_use=False,
+    )
+
+
+def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:
+    """获取 logger；``name`` 通常传 ``__name__``，输出为 ``logger`` 字段。"""
+    logger = structlog.get_logger()
+    if name:
+        logger = logger.bind(logger=name)
+    return cast(structlog.stdlib.BoundLogger, logger)

@@ -1,10 +1,11 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 0 / M0.2（M0.1 工具链已完成：SK-01～SK-03）
-- 下一个任务：SK-04
+- 当前阶段 / 里程碑：阶段 0 / M0.3（M0.1 工具链、M0.2 adp_core 已完成：SK-01～SK-08）
+- 下一个任务：SK-09
 - 阻塞项（[!] 任务及原因）：无
-- 待人工验收 / 待验证清单：无
+- 待人工验收 / 待验证清单：
+  - 待验证：Docker Hub 拉不到 `minio/minio`、`minio/mc`，compose 的 minio / minio-init 无法启动；`S3Storage` 对真实 MinIO 的集成测试待镜像问题解决后重跑（SK-13 处理，需人决定镜像来源），见 SK-07 日志
 - 评测最新结果：未建立
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 purchase=2025.06
 
@@ -13,6 +14,7 @@
 |---|---|---|
 | 2026-12-10 | 前端技术选型（CR-25） | Vite + React + TypeScript，nginx 托管 |
 | 2026-12-10 | findings 金标准审核 | 人工并行审核，不阻塞开发；未审核数据单独分组报告 |
+| 2026-12-11 | 未知异常 / readyz 失败的错误码（SK-06） | 采纳 10000 服务内部错误，补入工程规范 §6（用户在项目 thread 的决策卡上选择，AI 代为记录） |
 
 ---
 ## 日志（追加，最新在下；格式见 docs/04-AI长程协作规程.md §9）
@@ -62,3 +64,92 @@
 - 坑：mypy 已到 2.x 主版本线，表中版本线写的是"最新稳定版"，不涉及 ADR
 - 新增依赖 / 配置 / 表字段：无
 - 下一步：SK-04
+
+## 2026-12-11 · SK-04 Settings
+- 状态：完成
+- 改动：`packages/core/src/adp_core/settings.py`、`scripts/check_env_example.py`、`scripts/check_env.py`；测试 `packages/core/tests/unit/{test_settings.py,test_env_scripts.py}`；`packages/core/pyproject.toml`、`uv.lock`；`docs/02-工程规范.md` §2 版本表
+- 设计要点：
+  - `BaseServiceSettings` 公共字段与 `.env.example` 一一对应（`ENV`、`ADP_*`、`LANGFUSE_*`），每个字段都显式声明环境变量名（validation_alias），所以子类 `env_prefix="CR_"` 只作用于子类新增字段（单测 `test_subclass_prefix_only_affects_own_fields`）。
+  - 密钥类字段用 `SecretStr`；`ADP_LLM_ENDPOINTS` 解析为 `dict[str, LLMEndpoint]`。
+  - 检查逻辑放在 `adp_core.settings`（`missing_from_env_example`、`insecure_prod_values`、`read_env_file`），脚本只是 CLI 薄壳；`check_env_example.py` 会导入 `services/*/src/*/settings.py` 以发现服务 Settings。
+  - `check_env.py` 与 docker compose 一致：同名 shell 环境变量优先于 `.env`；占位判断为"值中包含 change-me"（连接串里的密码也会被拦截）。
+- 验证：
+  - `make lint` ✅（mypy 11 个文件无问题，lint-imports KEPT）
+  - `make test-fast`：17 passed
+  - `uv run python scripts/check_env_example.py`：`.env.example 覆盖全部 Settings 字段 ✅`
+- 完成标准逐条：1 ✅ 2 ✅（`test_missing_from_env_example_reports_subclass_field`、`test_check_env_example_detects_missing`）3 ✅（`test_check_env_rejects_placeholder_in_prod` 断言退出码 1）
+- 坑：先写了实现再补测试，未严格按"先失败后通过"顺序；测试覆盖了全部完成标准。
+- 新增依赖 / 配置 / 表字段：adp-core 新增 `pydantic-settings`（Settings 基类，规范指定）、`python-dotenv`（解析 `.env` / `.env.example`，pydantic-settings 本身也依赖它，这里显式声明）；无新增环境变量
+- 下一步：SK-05
+
+## 2026-12-11 · SK-05 日志与 trace
+- 状态：完成
+- 改动：`packages/core/src/adp_core/logging.py`、`packages/core/src/adp_core/fastapi/{__init__.py,middleware.py}`；测试 `test_logging.py`、`test_trace_middleware.py`；`packages/core/pyproject.toml`、`uv.lock`；范围外：根 `pyproject.toml`（tests 的 ruff per-file-ignores 增加 S105/S106，测试里的假口令会触发"硬编码密码"告警，SK-08 认证测试同样需要）；`docs/02-工程规范.md` 版本表
+- 设计要点：
+  - `configure_logging(service, level, stream)` 配置 structlog：JSON 单行（`ensure_ascii=False`），字段 `ts`（ISO UTC）、`level`、`service`、`trace_id`、`event`，`get_logger(__name__)` 额外带 `logger`。
+  - trace_id 存在 contextvar（`get_trace_id` / `set_trace_id` / `reset_trace_id`），Celery、MCP 透传在 CR-05 / SK-10 中复用这些函数。
+  - 脱敏 processor 对 `phone、id_card、content、text、password、token、sql_result` 掩码为 `***`，大小写不敏感，递归处理嵌套 dict / list。
+  - `TraceMiddleware` 是纯 ASGI 中间件：合法的 `X-Trace-Id`（`[A-Za-z0-9._-]{1,64}`）透传，否则生成 32 位十六进制；写回响应头，并放入 `request.state.trace_id`。
+- 验证：
+  - `make lint` ✅（mypy 16 个文件无问题）
+  - `make test-fast`：25 passed（新增 8 个：必带字段、脱敏含嵌套、级别过滤、中文不转义、生成 / 透传 / 拒绝非法 trace_id、请求内日志带 trace_id）
+- 完成标准逐条：JSON 必带字段 ✅ · 中间件生成或透传 ✅ · 脱敏对规定键生效（断言输出）✅
+- 坑：Starlette 1.10 的 TestClient 对 httpx 给出 DeprecationWarning（建议 httpx2），只影响测试输出，暂不处理。
+- 新增依赖 / 配置 / 表字段：adp-core 新增 `structlog`（规范指定日志库）、`fastapi`（中间件与 SK-06 基础 app，规范指定）
+- 下一步：SK-06
+
+## 2026-12-11 · SK-06 错误码、响应包络、基础 app
+- 状态：完成（含一项【需人工确认】，不阻塞，见"坑"）
+- 改动：`packages/core/src/adp_core/errors.py`、`packages/core/src/adp_core/fastapi/{handlers.py,app.py,middleware.py,__init__.py}`；测试 `test_errors_and_app.py`
+- 设计要点：
+  - `AppError(code, message=None, http_status=None, data=None)`，缺省值取注册表；1xxxx / 2xxxx 内置，服务用 `register_error_codes({30001: (400, "...")})` 注册业务码（重复注册相同定义幂等，冲突报错）。
+  - 处理器：AppError → 包络；参数校验 → 400 + 10001（message 列出字段路径）；HTTP 异常按状态映射（404→10004 等）；未知异常 → 500 + 10000，响应不含异常信息与堆栈，堆栈只进日志。
+  - `create_base_app(title, version, readiness_checks=[ReadinessCheck(name, check, timeout_s)])`：/healthz 不查依赖；/readyz 并发执行检查，失败或超时返回 503 并在 `data.failed` / `data.checks` 列出（失败原因只写异常类型，避免连接串等泄露）。
+- 验证：
+  - `make lint` ✅（mypy 20 个文件无问题）
+  - `make test-fast`：35 passed（新增 10 个）
+- 完成标准逐条：1 ✅（`test_app_error_10004_maps_to_404_envelope`、`test_unknown_exception_returns_500_without_stack`）2 ✅（`test_readyz_all_pass`、`test_readyz_lists_failed_checks_with_503`）
+- 坑：
+  - Starlette 把 `Exception` 处理器放在最外层 ServerErrorMiddleware，位于 TraceMiddleware 之外，500 响应拿不到 `X-Trace-Id`（测试先失败暴露）。新增纯 ASGI 的 `UnhandledErrorMiddleware` 放在 TraceMiddleware 内侧处理未知异常，原处理器保留作兜底。
+  - 【需人工确认】工程规范 §6 没有"未知异常 / 依赖不可用"的错误码。目前用 `10000 服务内部错误`（未知异常的 500 响应和 /readyz 的 503 响应都用它）。选项：A. 采用 10000 并补进 §6 错误码表（推荐，1xxxx 通用段内、不与已定义冲突）；B. 指定其他码。人工决定后更新 `docs/02-工程规范.md` §6。
+- 新增依赖 / 配置 / 表字段：无
+- 下一步：SK-07
+
+## 2026-12-11 · SK-07 数据库、对象存储
+- 状态：完成（MinIO 集成待验，见"坑"）
+- 改动：`packages/core/src/adp_core/{db.py,storage.py,testing.py}`；测试 `tests/unit/test_db_storage.py`、`tests/integration/test_db_storage_integration.py`；`packages/core/pyproject.toml`、`uv.lock`；`docs/02-工程规范.md` 版本表
+- 设计要点：
+  - `db.py`：`create_engine`（async，pool_pre_ping）、`create_session_factory`、`make_session_dependency`（FastAPI 依赖，异常回滚，提交由业务显式调用）、`schema_metadata(schema)`（带约束命名规则，保证迁移可 downgrade）、`db_readiness_check(engine)`。
+  - `storage.py`：`Storage` Protocol（put / get / presign / delete），`InMemoryStorage`（单测），`S3Storage`（aiobotocore，path-style，兼容 MinIO），`storage_readiness_check`；对象不存在抛 `ObjectNotFoundError`（10004，响应不含 key）。
+  - `testing.py`：`make_test_engine()`（连 `ADP_TEST_DATABASE_URL`）、`make_test_s3_storage()`，并重导出 `InMemoryStorage`。
+- 验证：
+  - `make lint` ✅（mypy 25 个文件无问题）；`make test-fast`：40 passed
+  - 本机启动 dockerd 后 `docker compose --profile infra up -d postgres redis`（两者 healthy），`uv run pytest -m integration packages/core/tests/integration`：`test_create_table_write_and_read_in_adp_test` 通过（在 `adp_test` 库建 schema、建表、写入"甲""乙"、读回一致，结束后删除 schema）
+  - S3Storage 用临时启动的 moto S3 模拟服务（`uvx --from 'moto[server]' moto_server -p 9000`，不进依赖）验证：`test_s3_storage_roundtrip_on_minio` 通过（put / get / presign / delete / 删除后 404）
+- 完成标准逐条：1 ✅ 2 ✅ 3 ✅（PG 集成测试实测通过）
+- 坑：
+  - 完成标准 1 写的是"按 schema 的 DeclarativeBase 工厂"。动态 `type()` 生成的基类 mypy 不认（`Invalid base class`），改为 `schema_metadata(schema)` + 服务里写 `class Base(DeclarativeBase): metadata = schema_metadata("contract_review")`，每个 schema 仍有独立的 metadata / registry，效果相同。
+  - SQLAlchemy 最新已是 2.1.x，版本基线写 2.0.x，因此约束为 `>=2.0,<2.1`（锁定 2.0.59）。
+  - **Docker Hub 上已拉不到 `minio/minio` 和 `minio/mc`**（`pull access denied`），compose 的 minio、minio-init 服务目前无法启动；`pgvector/pgvector:pg16`、`redis:7-alpine` 正常。这影响 SK-13，已写入待验证清单，SK-13 时需要人决定镜像来源。
+- 新增依赖 / 配置 / 表字段：adp-core 新增 `sqlalchemy[asyncio]`（规范指定）、`asyncpg`（规范指定异步驱动）、`aiobotocore`（S3 / MinIO 异步客户端，支持 presign，无需额外服务端 SDK）
+- 下一步：SK-08
+
+## 2026-12-11 · SK-08 认证
+- 状态：完成（M0.2 里程碑结束）
+- 改动：`packages/core/src/adp_core/auth/{__init__.py,models.py,security.py,store.py,deps.py,router.py}`；测试 `tests/unit/test_auth.py`、`tests/integration/test_auth_integration.py`；`packages/core/pyproject.toml`、`uv.lock`
+- 设计要点：
+  - 模型：`auth.users` 按工程规范 §7 字段；迁移辅助 `create_auth_tables(op.get_bind())` / `drop_auth_tables(...)`（checkfirst，供 CR-02 的 Alembic 迁移调用）。
+  - 安全：argon2id 哈希；JWT HS256，载荷 `sub`、`tenant_id`、`role`、`iat`、`exp`，解码时强制要求 exp / sub / tenant_id / role。
+  - 路由：`make_auth_router(user_store)` 提供 `POST /api/v1/auth/login`，返回 `{access_token, expires_in, role}`（与 contracts 一致）；用户不存在、停用、密码错误统一返回 401 + 10002"用户名或密码错误"。`install_auth(app, settings, user_store)` 写入 JWT 配置并挂载路由。
+  - 用户查询抽象为 `UserStore` Protocol，`SqlUserStore(session)` 为 PG 实现，单测用内存实现。
+  - 依赖：`require_role(*roles)`（无 token / 过期 / 伪造 → 10002，角色不足 → 10003）；`require_service_token(env_name)` 读取逗号分隔 token（经 pydantic-settings 读取，不直接用 os.getenv），常量时间比较，调用方 `role="service"`。
+  - `ensure_bootstrap_admin(session, settings)` 幂等，返回是否新建。
+- 验证：
+  - `make lint` ✅（mypy 33 个文件无问题，lint-imports KEPT）
+  - `make test-fast`：50 passed（新增 10 个：正确登录含 JWT 载荷、错误密码 / 不存在 / 停用、过期 token、缺失与伪造 token、角色不足 403、必需 claims、服务 token）
+  - 集成（PG 实测）：`test_bootstrap_admin_idempotent_and_login` 通过（建表两次不报错、bootstrap 第一次 True 第二次 False 且只有 1 行、真实库登录成功 / 错误密码 401）
+  - 里程碑结束 `make test`（postgres、redis 容器 + moto 代替 MinIO，`ADP_TEST_S3_ENDPOINT=http://localhost:9000`）：53 passed，覆盖率 TOTAL 99%
+- 完成标准逐条：1 ✅ 2 ✅ 3 ✅ 4 ✅
+- 坑：`router.py` 不能用 `from __future__ import annotations`，否则 `Annotated[UserStore, Depends(user_store)]` 被字符串化，FastAPI 解析不到局部变量 `user_store`，把它当成 query 参数（单测先失败暴露，返回 400 `query.store`）。
+- 新增依赖 / 配置 / 表字段：adp-core 新增 `argon2-cffi`（规范指定 argon2）、`pyjwt`（JWT HS256）；表 `auth.users`（规范 §7 已定义，由 CR-02 迁移创建）
+- 下一步：SK-09（M0.3 adp_llm）
