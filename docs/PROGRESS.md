@@ -153,3 +153,14 @@
 - 坑：`router.py` 不能用 `from __future__ import annotations`，否则 `Annotated[UserStore, Depends(user_store)]` 被字符串化，FastAPI 解析不到局部变量 `user_store`，把它当成 query 参数（单测先失败暴露，返回 400 `query.store`）。
 - 新增依赖 / 配置 / 表字段：adp-core 新增 `argon2-cffi`（规范指定 argon2）、`pyjwt`（JWT HS256）；表 `auth.users`（规范 §7 已定义，由 CR-02 迁移创建）
 - 下一步：SK-09（M0.3 adp_llm）
+
+## 2026-12-11 · SK-08 补审（已合并的 adp_core，PR #3）
+- 状态：完成
+- 范围：人工逐文件审读 `adp_core` 的 auth、logging、fastapi、db、storage、settings，重点看认证与安全。
+- 发现并修复（均先写复现测试，确认失败后修复）：
+  1. 登录时用户不存在会跳过 argon2 校验，响应明显更快，可据此枚举用户名 → 用户不存在时对固定的假哈希做一次校验（`test_unknown_user_still_runs_password_verification`）。
+  2. 登录请求未限制长度，超长口令会让 argon2 消耗大量 CPU → `username` / `password` 限 1–1024 字符，超长返回 400 + 10001（`test_overlong_credentials_rejected_before_hashing`）。契约只规定 required 与类型，不受影响。
+  3. 多个 migrate 进程并发执行 `ensure_bootstrap_admin` 时，后提交者因唯一约束抛 IntegrityError → 捕获后回滚并返回 False（集成测试 `test_concurrent_bootstrap_creates_single_admin`，4 个并发，结果恰好一个 True、表中 1 行）。
+- 审过未改：JWT 固定 HS256 且强制 exp / sub / tenant_id / role；服务 token 常量时间比较、空列表全部拒绝；脱敏递归嵌套结构；500 响应不含异常信息；readyz 失败原因只写异常类型。
+- 验证：`make lint` ✅；`make test-fast` 52 passed；auth / DB 集成测试 3 passed
+- 新增依赖 / 配置 / 表字段：无
