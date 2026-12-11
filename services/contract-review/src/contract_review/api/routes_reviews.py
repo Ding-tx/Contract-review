@@ -1,0 +1,104 @@
+"""审查任务：创建、状态、取消、意见列表、批注版下载。"""
+
+from typing import Annotated, Any
+from uuid import UUID
+
+from adp_core.errors import NOT_IMPLEMENTED, AppError
+from adp_core.fastapi import Envelope, ErrorEnvelope, ok
+from fastapi import APIRouter, Path, Query, Request
+from fastapi.responses import Response
+
+from contract_review.api.deps import ReviewServiceDep, actor_of
+from contract_review.api.roles import StaffDep
+from contract_review.api.schemas import (
+    CreateReviewRequest,
+    FindingOut,
+    ReviewTaskOut,
+    RiskLevel,
+    TaskStats,
+)
+from contract_review.domain.models import ReviewTask
+
+router = APIRouter(prefix="/api/v1/reviews", tags=["reviews"])
+DOCX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+BINARY_SCHEMA = {"type": "string", "format": "binary"}
+
+
+def task_out(task: ReviewTask) -> ReviewTaskOut:
+    """领域实体 → 响应。"""
+    stats = {k: v for k, v in task.stats.items() if k in TaskStats.model_fields}
+    return ReviewTaskOut(
+        id=str(task.id),
+        contract_id=str(task.contract_id),
+        status=task.status,
+        progress=task.progress,
+        stats=TaskStats(**stats),
+        error_code=task.error_code,
+        error_message=task.error_message,
+        created_at=task.created_at,
+        finished_at=task.finished_at,
+    )
+
+
+@router.post(
+    "",
+    response_model=Envelope[ReviewTaskOut],
+    summary="创建审查任务（异步）",
+    responses={404: {"model": ErrorEnvelope}},
+)
+async def create_review(
+    principal: StaffDep, request: Request, service: ReviewServiceDep, body: CreateReviewRequest
+) -> dict[str, Any]:
+    """创建 pending 任务并交给 worker 执行。"""
+    task = await service.create(
+        actor_of(principal, request),
+        body.contract_id,
+        checklist_version=body.checklist_version,
+        callback_url=str(body.callback_url) if body.callback_url else None,
+    )
+    return ok(task_out(task).model_dump(mode="json"))
+
+
+@router.get("/{task_id}", response_model=Envelope[ReviewTaskOut], summary="查询任务状态与结果")
+async def get_review(
+    principal: StaffDep,
+    request: Request,
+    service: ReviewServiceDep,
+    task_id: Annotated[UUID, Path()],
+) -> dict[str, Any]:
+    """任务状态与进度。"""
+    task = await service.get(actor_of(principal, request), task_id)
+    return ok(task_out(task).model_dump(mode="json"))
+
+
+@router.post("/{task_id}/cancel", response_model=Envelope[ReviewTaskOut], summary="取消任务")
+async def cancel_review(
+    principal: StaffDep, task_id: Annotated[UUID, Path()]
+) -> Envelope[ReviewTaskOut]:
+    """取消任务（CR-22 实现）。"""
+    raise AppError(NOT_IMPLEMENTED)
+
+
+@router.get(
+    "/{task_id}/findings", response_model=Envelope[list[FindingOut]], summary="审查意见列表"
+)
+async def list_findings(
+    principal: StaffDep,
+    task_id: Annotated[UUID, Path()],
+    risk_level: Annotated[RiskLevel | None, Query()] = None,
+) -> Envelope[list[FindingOut]]:
+    """意见列表（CR-21 实现）。"""
+    raise AppError(NOT_IMPLEMENTED)
+
+
+@router.get(
+    "/{task_id}/annotated.docx",
+    summary="下载批注版 Word",
+    response_class=Response,
+    responses={
+        200: {"content": {DOCX_MEDIA_TYPE: {"schema": {"type": "string", "format": "binary"}}}}
+    },
+)
+async def download_annotated(principal: StaffDep, task_id: Annotated[UUID, Path()]) -> Response:
+    """批注版下载（CR-20 实现）。"""
+    raise AppError(NOT_IMPLEMENTED)

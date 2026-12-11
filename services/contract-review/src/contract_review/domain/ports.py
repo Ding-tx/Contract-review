@@ -1,0 +1,115 @@
+"""domain 依赖的外部能力（Protocol），由 infra 实现、api/deps.py 装配。"""
+
+from __future__ import annotations
+
+from typing import Any, Protocol
+from uuid import UUID
+
+from contract_review.domain.models import AuditEvent, Contract, ReviewTask, TaskStatus
+
+
+class FileStore(Protocol):
+    """对象存储（adp_core.storage.Storage 满足此接口）。"""
+
+    async def put(
+        self, key: str, data: bytes, content_type: str = "application/octet-stream"
+    ) -> None:
+        """写入对象。"""
+        ...
+
+    async def delete(self, key: str) -> None:
+        """删除对象。"""
+        ...
+
+
+class DuplicateContractError(Exception):
+    """同租户同 sha256 的合同已存在（并发上传时由唯一约束触发）。"""
+
+
+class ContractRepo(Protocol):
+    """合同持久化。"""
+
+    async def get(self, tenant_id: UUID, contract_id: UUID) -> Contract | None:
+        """按 ID 查询（限定租户）。"""
+        ...
+
+    async def find_by_sha256(self, tenant_id: UUID, sha256: str) -> Contract | None:
+        """按文件哈希查询。"""
+        ...
+
+    async def add(self, contract: Contract) -> Contract:
+        """新增；唯一约束冲突抛 ``DuplicateContractError``。返回含数据库默认值的实体。"""
+        ...
+
+
+class TaskRepo(Protocol):
+    """审查任务持久化。"""
+
+    async def add(self, task: ReviewTask) -> ReviewTask:
+        """新增任务。"""
+        ...
+
+    async def get(self, tenant_id: UUID, task_id: UUID) -> ReviewTask | None:
+        """按 ID 查询（限定租户）。"""
+        ...
+
+    async def fail(self, task_id: UUID, error_code: int, error_message: str) -> None:
+        """把任务标为失败（如投递失败）。"""
+        ...
+
+
+class TaskStateStore(Protocol):
+    """worker 侧的任务状态读写（worker 只拿到 task_id，不限定租户）。每次调用自行提交。"""
+
+    async def load(self, task_id: UUID) -> ReviewTask | None:
+        """读取任务。"""
+        ...
+
+    async def mark_started(self, task_id: UUID, status: TaskStatus, progress: int) -> None:
+        """进入执行：写 started_at、状态与进度。"""
+        ...
+
+    async def set_progress(self, task_id: UUID, status: TaskStatus, progress: int) -> None:
+        """节点完成后更新状态与进度。"""
+        ...
+
+    async def mark_finished(
+        self,
+        task_id: UUID,
+        status: TaskStatus,
+        *,
+        progress: int | None = None,
+        stats: dict[str, Any] | None = None,
+        error_code: int | None = None,
+        error_message: str | None = None,
+    ) -> None:
+        """结束：写 finished_at 与结果；progress 为 None 时保留当前进度。"""
+        ...
+
+
+class TaskQueue(Protocol):
+    """异步执行审查任务（Celery 实现）。"""
+
+    def enqueue(self, task_id: UUID, trace_id: str) -> None:
+        """投递任务。"""
+        ...
+
+
+class AuditLog(Protocol):
+    """审计日志。"""
+
+    async def record(self, event: AuditEvent) -> None:
+        """写入一条审计记录。"""
+        ...
+
+
+class UnitOfWork(Protocol):
+    """事务边界。"""
+
+    async def commit(self) -> None:
+        """提交。"""
+        ...
+
+    async def rollback(self) -> None:
+        """回滚。"""
+        ...

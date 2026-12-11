@@ -108,7 +108,7 @@
 > 阶段验收：同文件头"总验收"。
 
 ### M1 服务骨架与上传（验收：能上传合同并在 MinIO 看到文件，任务进入 pending）
-- [ ] **CR-01 创建服务与 compose 条目**
+- [x] **CR-01 创建服务与 compose 条目**
   - 依赖：无
   - 文件范围：`services/contract-review/`（pyproject、src 骨架、main.py、settings.py、migrate.py、workers/celery_app.py）；`services/mcp-law-search/` 最小骨架（main.py 提供 /healthz、/readyz，/mcp 以 strict=False 启动、暂不注册工具，migrate.py 暂为空操作），保证 compose 的 app profile 能整体启动
   - 参考：docs/02-工程规范.md §3、docs/01-架构总览.md §4、`deploy/docker-compose.yml` 中已写好的 contract-review-* 服务
@@ -117,21 +117,21 @@
     2. `/readyz` 检查 PG、Redis、MinIO
     3. 登录接口可用，bootstrap 管理员可登录
     4. 把新模块加入根 pyproject 的 importlinter `root_packages`，并取消注释对应的待启用契约；`make lint` 通过
-- [ ] **CR-02 数据模型与迁移**
+- [x] **CR-02 数据模型与迁移**
   - 依赖：CR-01
   - 文件范围：`SVC/src/contract_review/infra/orm.py`、`SVC/migrations/`
   - 参考：docs/design/数据模型.md §2
   - 完成标准：`make migrate S=contract-review` 建出全部表；`alembic downgrade base` 可回退；集成测试覆盖一次 upgrade/downgrade
-- [ ] **CR-03 契约落地与契约测试**
+- [x] **CR-03 契约落地与契约测试**
   - 依赖：CR-01
   - 文件范围：`SVC/src/contract_review/api/`（路由占位与 schemas.py）
   - 参考：`contracts/contract-review/openapi.yaml`、docs/02-工程规范.md §9.2
   - 完成标准：契约中所有路由已注册，未实现的返回 501 + code 10010；`make contract-test` 通过
-- [ ] **CR-04 合同上传接口**
+- [x] **CR-04 合同上传接口**
   - 依赖：CR-02、CR-03
   - 文件范围：`SVC/src/contract_review/api/routes_contracts.py`、`SVC/src/contract_review/domain/models.py`、`SVC/src/contract_review/infra/repo_sqlalchemy.py`（对象存储直接用 adp_core.storage）
   - 完成标准：AC7 三种非法输入单测通过；同文件重复上传返回同一 contract_id；文件写入 MinIO 约定路径；审计日志写入
-- [ ] **CR-05 审查任务创建与 Celery 骨架**
+- [x] **CR-05 审查任务创建与 Celery 骨架**
   - 依赖：CR-04
   - 文件范围：`SVC/src/contract_review/api/routes_reviews.py`、`SVC/src/contract_review/workers/celery_app.py`、`SVC/src/contract_review/workers/tasks.py`、`SVC/src/contract_review/domain/review/workflow.py`（空节点）
   - 完成标准：创建任务 → worker 执行一个只有空节点的图 → 状态流转到 succeeded；状态查询接口返回 progress
@@ -240,3 +240,8 @@
 
 
 ## 新增任务（AI 在此追加执行中发现的任务，格式同上，ID 用 CR-9xx）
+- [ ] **CR-901 外部系统用服务 token 调用业务接口**
+  - 依赖：CR-05
+  - 来源：CR-03 发现。PRD §2 有"外部系统（服务 token）通过 API 提交合同、回调获取结果"，但 `.env.example` 没有 contract-review 的调用方 token 变量，业务路由目前只接受 JWT（admin / legal_lead / legal_staff）。
+  - 文件范围：`SVC/src/contract_review/api/roles.py`、`SVC/src/contract_review/settings.py`、`.env.example`
+  - 完成标准：新增 `CR_SERVICE_TOKENS`（逗号分隔）；上传、创建任务、查询任务三个接口同时接受 JWT 与服务 token（`uploaded_by` / `created_by` 取固定服务用户 ID）；单测覆盖两种凭证与错误 token 401

@@ -1,11 +1,12 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 0 已验收（SK-01～SK-14 完成，main 上 CI 全绿，tag `v0.1-skeleton` 已打）；下一步进入阶段 1 / M1（用户要求暂停，等用户继续后再开始 CR-01）
-- 下一个任务：CR-01
+- 当前阶段 / 里程碑：阶段 1 / M1（服务骨架与上传）已完成：CR-01～CR-05 完成，M1 验收通过（上传合同 → MinIO 约定路径有文件 → 任务 pending → worker 执行空节点图 → succeeded）。开发分支 `claude/project-thread-e7iizg`，PR 待 review / 合并
+- 下一个任务：CR-06（M2 解析与结构化）
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
-  - 待验证：部署规范 §8 第 5 条"断开 Redis 后 /readyz 返回 503 并指明 redis"需要带 redis 就绪检查的服务，CR-01 创建 contract-review-api 后验证（见 SK-13 日志）
+  - 待验证：仓库 Dockerfile 原样构建（云端沙箱拉不到 ghcr.io 的 uv 镜像、也访问不了 deb.debian.org，本地只用临时 Dockerfile 验证过，见 CR-01）。合并后由 main 上 CI 或你的机器执行 `make up PROFILE=app` 确认
+  - 需要你手动改：已有 `.env` 的机器把 `ADP_SERVICE_NAME=` 这一行的行尾注释删掉（见 CR-01"坑"），否则日志里的服务名会变成注释文字
 - 评测最新结果：未建立
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 purchase=2025.06
 
@@ -16,6 +17,7 @@
 | 2026-12-10 | findings 金标准审核 | 人工并行审核，不阻塞开发；未审核数据单独分组报告 |
 | 2026-12-11 | MinIO 镜像来源（SK-13） | 用户决定"换一个仍在维护的 MinIO 镜像源"；AI 选定社区维护的 fork `pgsty/minio`，固定标签 `RELEASE.2026-08-04T00-00-00Z`，minio-init 复用该镜像内的 mc（AI 代为记录） |
 | 2026-12-11 | 未知异常 / readyz 失败的错误码（SK-06） | 采纳 10000 服务内部错误，补入工程规范 §6（用户在项目 thread 的决策卡上选择，AI 代为记录） |
+| 2026-12-11 | mcp-law-search 工具实现前的契约测试（CR-01） | 注册与契约签名一致的占位工具，调用返回 10010，契约测试保持严格；CR-15 替换为真实实现（用户在决策卡上选择，AI 代为记录） |
 
 ---
 ## 日志（追加，最新在下；格式见 docs/04-AI长程协作规程.md §9）
@@ -310,3 +312,97 @@
 - 用户在 GitHub 网页通过 New release 创建 release「阶段 0 仓库骨架」和 tag `v0.1-skeleton`，目标 main。
 - 验证：`gh api repos/Ding-tx/Contract-review/git/refs/tags/v0.1-skeleton` 指向提交 b61288b（PR #6 合并提交）。它比 eb0d13b 只多了 PR #6 的 PROGRESS 文档改动，代码与通过 main CI 的 eb0d13b 相同。阶段 0 验收全部完成。
 - 下一步：用户要求暂停；用户继续后开始阶段 1 CR-01
+
+## 2026-12-11 · CR-01 创建服务与 compose 条目
+- 状态：完成
+- 改动：`services/contract-review/`（pyproject、settings.py、main.py、migrate.py、api/deps.py、infra/orm.py、workers/celery_app.py、alembic.ini、migrations/ 含 0001 auth.users、tests）；`services/mcp-law-search/`（pyproject、settings.py、main.py、migrate.py 空操作、tools.py 占位工具、tests）；范围外：`packages/core/src/adp_core/redis.py`（Redis 就绪检查，共享能力放 packages）、根 `pyproject.toml`（mypy_path、import-linter、celery 的 mypy 覆盖、测试允许 S107）、`deploy/Dockerfile.python`（加 `COPY contracts`，mcp-law-search 启动时要读工具契约）、新增 `.dockerignore`（构建上下文排除 .venv 等）、`.env.example`（见"坑"）、`scripts/` 未改
+- 设计要点：
+  - `create_app(settings=None, *, engine=None, storage=None, readiness_checks=None)`：创建时不连任何依赖；资源放 `app.state.container`，`api/deps.py` 提供 `SessionDep`、`StorageDep`、`SettingsDep`。`/readyz` 检查 postgres、redis、minio。
+  - 迁移：Alembic 异步 env，版本表放 `contract_review` schema；0001 用 adp_core 的 `create_auth_tables` 建 `auth.users`（这样 CR-01 的 bootstrap 登录可用，CR-02 再加业务表）。`python -m contract_review.migrate` = upgrade head + `ensure_bootstrap_admin`。
+  - Celery：broker 为 Redis，不配 result backend（任务状态以 PG 为准），`acks_late`、`prefetch=1`，日志改用 adp_core JSON 日志。
+  - mcp-law-search：`/mcp` 以 strict=False 启动，按用户决定注册 4 个与契约签名一致的占位工具，调用返回 10010（见人工决定 2026-12-11）。
+- 验证：
+  - `make lint` ✅（import-linter 4 个契约全部 KEPT，含新启用的"共享包不依赖服务""服务之间互不 import""domain 不依赖框架"）
+  - `make test-fast`：123 passed（新增 13 个）
+  - 集成：`test_upgrade_bootstrap_login_downgrade`（adp_test 库 upgrade → bootstrap 幂等 → 真实登录 200 → downgrade base 后 auth.users 消失）passed
+  - compose（本地 dockerd，`CR_MINERU_MODE=mock`）：`up --profile app` 后 `wait_healthy` 输出"就绪 9/9 ✅"（api、worker、mcp-law-search、两个 migrate、infra）；`/readyz` 返回 postgres / redis / minio 均 ok；admin 登录 200 拿到 JWT；mcp-law-search `/readyz` 200，`/mcp` 无 token 401
+  - 部署规范 §8 第 5 条：停掉 redis 后 `/readyz` 返回 503 + `failed: ["redis"]`，重启 redis 后恢复 200 ✅（关闭 SK-13 留下的待验证项）
+- 完成标准逐条：1 ✅ 2 ✅ 3 ✅ 4 ✅
+- 坑：
+  - `.env.example` 中 `ADP_SERVICE_NAME=        # 注释`：docker compose 的 env_file 对空值不剥离行尾注释，容器内服务名变成了注释文字（compose 日志里 `"service": "# 留空则使用服务目录名"`）。把注释移到上一行。**已有 .env 的机器需要同样修改这一行。**
+  - 云端沙箱无法访问 ghcr.io 的镜像下载域名和 deb.debian.org，仓库的 Dockerfile 无法原样构建。本地验证时用 /tmp 下的临时 Dockerfile（加代理 CA、用 PyPI 的 uv 代替 ghcr 镜像、用 Python 写的 curl 替身做健康检查）构建镜像，再用临时 compose override 指定镜像起服务；仓库文件不受影响。正式 Dockerfile 的构建由 CI / 你的机器验证。
+  - 服务 tests 目录不放 `__init__.py`（两个服务都有 tests 包时 mypy 报重名），测试公共对象通过 conftest fixture 提供。
+- 新增依赖 / 配置 / 表字段：adp-core 新增 `redis`（Redis 就绪检查，Celery broker 也需要）；contract-review 新增 `celery[redis]`（规范指定异步任务）、`alembic`（规范指定迁移）；表 `auth.users`（规范 §7 已定义）；无新环境变量
+- 下一步：CR-02
+
+## 2026-12-11 · CR-02 数据模型与迁移
+- 状态：完成
+- 改动：`services/contract-review/src/contract_review/infra/orm.py`（9 张表）、`migrations/versions/0002_contract_review_tables.py`（autogenerate 后整理）、测试 `tests/integration/test_schema_integration.py`；范围外：`packages/core/src/adp_core/ids.py` + `test_ids.py`（数据模型要求"应用层生成 uuid7"，Python 3.12 标准库没有，共享能力放 adp_core）
+- 设计要点：
+  - 表结构按数据模型 §2 DDL 逐列实现：CHECK 约束、`(tenant_id, file_sha256)` 唯一索引、`review_tasks (tenant_id, status, created_at DESC)`、`findings (task_id, sort_order)`、外键级联与 DDL 一致；约束名走 adp_core 的命名规则，downgrade 可稳定删除。
+  - 主键默认值 `adp_core.ids.uuid7()`（48 位毫秒时间戳 + 版本 7 + 随机位）；`audit_logs.id` 为 bigserial。
+  - 数据模型开头写"所有表含 tenant_id / created_at / updated_at"，但 DDL 中只有 contracts 有 updated_at、checklist_items 没有 tenant_id。按 DDL（目标结构）实现，未扩展。
+- 验证：
+  - `make migrate S=contract-review`（本机 infra 库）建出 9 张业务表 + alembic_version（`\dt contract_review.*` 共 10 行）
+  - 集成 `test_upgrade_creates_all_tables_matching_orm_and_downgrades`：upgrade head 后 9 张表齐全；`alembic.autogenerate.compare_metadata` 与 ORM 无差异（防止漏写迁移）；`downgrade base` 后表全部消失；再次 upgrade 成功 ✅
+  - `make lint` ✅；`make test-fast`：126 passed
+- 完成标准逐条：建出全部表 ✅ · `downgrade base` 可回退 ✅ · 集成测试覆盖 upgrade / downgrade ✅
+- 新增依赖 / 配置 / 表字段：表 `contract_review.*` 9 张（数据模型 §2 已定义）；无新依赖
+- 下一步：CR-03
+
+## 2026-12-11 · CR-03 契约落地与契约测试
+- 状态：完成
+- 改动：`services/contract-review/src/contract_review/api/{schemas.py,roles.py,routes_contracts.py,routes_reviews.py,routes_feedback.py,routes_checklists.py}`、`main.py`（挂载路由）；测试 `tests/unit/test_contract_routes.py`；范围外：`adp_core/fastapi/schemas.py`（通用 `Envelope[T]` / `ErrorEnvelope`）、`adp_core/fastapi/app.py`（/healthz、/readyz 改为出现在 OpenAPI 中，契约里有这两个路径）、`adp_core/auth/router.py`（登录接口声明 `response_model=Envelope[LoginData]`，契约要求 200 响应含 code / message / trace_id）
+- 设计要点：
+  - 所有业务路由按契约注册，响应模型为 `Envelope[...]`；路径 ID 与 `contract_id` 用 UUID 类型，非法值返回 400 + 10001。
+  - 权限：上传、审查、意见、反馈要求 `legal_staff / legal_lead / admin`；导入清单要求 `legal_lead / admin`（PRD §2：主管维护清单）。
+  - 未实现的接口统一 `raise AppError(10010)` → 501。
+- 验证：
+  - `make contract-test`：`契约测试通过 ✅（contract-review, mcp-law-search）`
+  - `make lint` ✅；`make test-fast`：151 passed（新增 25 个：11 个未实现接口逐个断言 501 + 10010、逐个断言未登录 401、清单导入角色不足 403、非法 UUID 400、OpenAPI 含健康检查与登录包络）
+- 完成标准逐条：所有路由已注册 ✅ · 未实现返回 501 + 10010 ✅ · `make contract-test` 通过 ✅
+- 发现：PRD 中外部系统用服务 token 调用 API，但还没有对应配置；追加任务 CR-901（不影响 M1）。
+- 新增依赖 / 配置 / 表字段：contract-review 新增 `python-multipart`（FastAPI 解析 multipart 上传的必需依赖）
+- 下一步：CR-04
+
+## 2026-12-11 · CR-04 合同上传接口
+- 状态：完成（含开 PR 前自审，见下）
+- 改动：`api/routes_contracts.py`（POST 上传）、`api/deps.py`（装配 `ContractService`、JWT → Actor）、`domain/{models.py,ports.py,files.py,contracts.py}`、`infra/repo_sqlalchemy.py`、`errors.py`（注册 3xxxx 错误码）；测试 `tests/unit/{test_upload_files.py,test_contract_upload.py}`、`tests/integration/test_upload_integration.py`
+- 设计要点：
+  - 流程：校验 → sha256 → 同租户已存在则直接返回（同一 contract_id）→ 写 MinIO `{tenant}/contracts/{id}/original.{ext}` → 入库 → 写审计（与合同同一事务提交）。
+  - 校验（`domain/files.py`，只看结构不读正文）：扩展名不是 docx / pdf、docx 中没有 `word/document.xml`、pdf 没有 `%PDF-` 头 → 30001；超过 `CR_MAX_FILE_MB` → 30005（413）；docx 为 OLE 加密容器、pdf 含 `/Encrypt`、zip 损坏、pdf 缺 `%%EOF`、空文件 → 30002（422）；能读到页数且超过 `CR_MAX_PAGES` → 30004。页数读不到（pdf 页对象在压缩对象流里）时不拦截，准确页数留给解析阶段。
+  - 并发上传同一文件：唯一索引冲突时回滚、删除本次写入的对象并返回先入库的合同；入库失败同样删除对象，不留孤儿文件。
+  - 审计：`upload_contract` / `upload_contract_reused`，记录 user_id、target_id、IP；日志只记 contract_id、类型、大小、页数，不记标题与文件名。
+  - 后续任务要用到的 `SqlTaskRepo` 一并放在 `repo_sqlalchemy.py`（CR-05 使用）。
+- 验证：
+  - `make lint` ✅；`make test-fast`：178 passed（新增 27 个）；`make contract-test` ✅
+  - AC7（单测）：`test_upload_endpoint_ac7_errors` 三种非法输入经接口返回 xlsx → 400 / 30001、超大 pdf → 413 / 30005、加密 docx → 422 / 30002，且存储中没有残留对象；`test_upload_files.py` 另覆盖改扩展名、损坏、截断、空文件、超页数
+  - 集成（真实 PG + MinIO）：`test_upload_writes_minio_db_and_audit` 同一文件上传两次返回同一 id；MinIO 约定路径读回内容一致；contracts 行的 file_key / page_count / uploaded_by 正确；audit_logs 依次为 upload_contract、upload_contract_reused ✅
+- 完成标准逐条：AC7 三种非法输入单测 ✅ · 重复上传返回同一 contract_id ✅ · 写入 MinIO 约定路径 ✅ · 审计日志写入 ✅
+- 说明：PRD AC7 写"返回明确错误码（30001）"，评测与验收 UC6 写"30001 / 413 / 30002"，技术设计 §10 把超大小定为 30005（HTTP 413）、加密定为 30002。按技术设计实现（与 UC6 一致）。
+- 自审（认证、数据处理）：
+  - 租户隔离：repo 的所有查询都带 tenant_id；对象键以 tenant_id 开头。
+  - 同租户内重复上传会返回已有合同，即同租户用户可以得知某文件已被上传过；这是数据模型"同租户重复上传复用"的设计，不跨租户。
+  - zip 炸弹：只读 namelist 和不超过 1MB 的 `docProps/app.xml`，不解压正文。
+  - 已知限制（未改，部署时处理）：Starlette 会先把整个上传落到临时文件再交给路由，超大请求应由前端 nginx 的 `client_max_body_size` 拦截（CR-25 / 部署文档）；审计 IP 取直连地址，放在反向代理之后需要 uvicorn `--proxy-headers` 并限定可信代理，交付文档（CR-26）写明。
+- 新增依赖 / 配置 / 表字段：无
+- 下一步：CR-05
+
+## 2026-12-11 · CR-05 审查任务创建与 Celery 骨架
+- 状态：完成（M1 里程碑结束）
+- 改动：`api/routes_reviews.py`（POST 创建、GET 状态）、`api/deps.py`、`domain/reviews.py`（ReviewService）、`domain/review/{workflow.py,runner.py}`、`domain/ports.py`（TaskRepo.fail、TaskStateStore、TaskQueue）、`infra/queue_celery.py`（Celery 工厂 + 投递）、`infra/repo_sqlalchemy.py`（SqlTaskRepo、SqlTaskStateStore）、`workers/{celery_app.py,tasks.py}`、`main.py`（注入 queue）；测试 `tests/unit/test_review_workflow.py`、`tests/integration/test_review_integration.py`
+- 设计要点：
+  - 状态图按技术设计 §3 的节点与边组装（select_for_agent 后按 agent_queue 条件分支），全部为空节点；`build_review_graph(nodes)` 可逐个替换节点实现，供 CR-06 起使用。
+  - `NODE_PROGRESS` 定义每个节点完成后的状态与进度（parse / structure → parsing，classify…aggregate → reviewing，export → exporting，结束 → succeeded 100）。`ReviewRunner` 用 `astream(stream_mode="updates")` 在节点边界写进度，每次短事务立即提交，轮询能实时看到。
+  - 创建任务：合同不存在或属于其他租户 → 404；先提交再投递（worker 一定查得到）；投递失败把任务标 failed 并返回 500，不会留下永远 pending 的任务；trace_id 随任务传给 worker。
+  - 执行失败：AppError 保留错误码与提示，其他异常统一 10000"审查执行失败"，不把异常内容（可能含合同文本）写入任务。已结束的任务再次投递直接跳过（`acks_late` 重投时幂等）。
+  - Celery 工厂放在 `infra/queue_celery.py`，API 只按任务名 `send_task`，不导入 worker 代码；worker 入口仍是 `workers/celery_app.py`。
+- 验证：
+  - `make lint` ✅（import-linter：domain 引入 langgraph 后"domain 不依赖框架与外部 IO"仍 KEPT）；`make test-fast`：187 passed；`make contract-test` ✅
+  - 集成：`test_create_run_and_poll_review`（真实 PG + MinIO）上传 → 创建任务 pending、投递带 trace_id → 执行 → 再次执行幂等 → GET 返回 succeeded / 100 / finished_at ✅
+  - compose 端到端（本地镜像，真实 Celery worker）：admin 登录 → 上传 docx（page_count 4、stance party_a）→ 创建任务返回 pending → 3 秒后查询 succeeded、progress 100、duration_ms 82；`mc ls` 看到 `{tenant}/contracts/{id}/original.docx`；worker 日志有 review_started / review_succeeded ✅
+  - 里程碑结束 `make test`（infra + 真实 MinIO）：195 passed，覆盖率 TOTAL 97%
+- 完成标准逐条：创建任务 → worker 执行只有空节点的图 → 状态流转到 succeeded ✅ · 状态查询接口返回 progress ✅
+- M1 验收：能上传合同并在 MinIO 看到文件 ✅，任务进入 pending ✅（并由 worker 跑完）
+- 新增依赖 / 配置 / 表字段：contract-review 新增 `langgraph>=1.2,<1.3`（规范指定 workflow 框架，锁定 1.2.25）；无新配置与表字段
+- 下一步：CR-06
