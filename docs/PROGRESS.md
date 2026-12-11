@@ -239,3 +239,21 @@
 - 坑：baseline 中 `perf.p95_seconds_20pages` 没有 `_max` 后缀但越低越好，因此比较方向由产出该键的指标声明（`higher_is_better=False`），不靠键名猜。
 - 新增依赖 / 配置 / 表字段：adp-eval-kit 新增 `pyyaml`（读取 registry.yaml）
 - 下一步：SK-12
+
+## 2026-12-11 · SK-12 运维脚本
+- 状态：完成
+- 改动：`scripts/{wait_healthy.py,seed.py,contract_test.py,check_compose.py}`；测试 `packages/core/tests/unit/test_ops_scripts.py`（与 SK-04 的脚本测试放在一起，测试目录只有 packages / services）
+- 设计要点：
+  - `wait_healthy.py --profile P --timeout 300`：用 `docker compose config --format json` 取 profile 内服务，`ps -a --format json` 轮询；长期服务要 healthy（无 healthcheck 要 running），一次性服务（restart "no" 且无 healthcheck）要退出码 0；一次性服务非 0 或长期服务退出立即失败；超时打印未就绪服务最后 50 行日志，退出 1。
+  - `seed.py <svc>`：加载 `deploy/seed/<svc>/seed.py` 的 `main()`（同步或 async，返回非 0 整数视为失败），没有入口时提示并退出 1。
+  - `contract_test.py`：按工程规范 §9.2 比对 `<module>.main:create_app().openapi()` 与 `contracts/<svc>/openapi.yaml`（展开 `$ref` / `allOf`，兼容 Pydantic 的 anyOf）；契约 required 字段必须存在，双方都有的字段比较类型并递归对象与数组元素；`*.tools.json` 约定调用 `<module>.main:create_mcp()` 后用 `assert_tools_match` 比对。没有服务时输出"无服务"退出 0。
+  - `check_compose.py`：自建服务（有 build）必须非 root（compose `user` 或 Dockerfile 最后的 `USER`），长期服务必须有 healthcheck。
+- 验证：
+  - `make lint` ✅；`uv run mypy scripts`：7 个文件无问题（Makefile 的 mypy 不含 scripts，手动检查）
+  - `make test-fast`：110 passed（新增 12 个）
+  - `make contract-test`：`无服务：services/ 下还没有服务，跳过契约测试`，退出 0
+  - `uv run python scripts/check_compose.py`：`compose 检查通过 ✅`
+- 完成标准逐条：1 ✅（真实 compose 验证见 SK-13）2 ✅ 3 ✅ 4 ✅
+- 坑：契约信封里的 `data` 不在 required 中，只检查 required 会漏掉 data 内部的字段；改为"required 必须存在 + 双方都有的字段递归比较"（测试先失败暴露）。
+- 新增依赖 / 配置 / 表字段：无（脚本使用已有的 pyyaml）
+- 下一步：SK-13

@@ -88,7 +88,7 @@
   - 文件范围：`packages/eval_kit/src/adp_eval_kit/{dataset.py,registry.py,runner.py,metrics.py,report.py,cli.py}`
   - 参考：docs/02-工程规范.md §10
   - 完成标准：读取 `evals/registry.yaml`；运行指定项目 / 子集；按 group_by 分组汇总；输出 json + md 报告；与 baseline 比较并设置退出码；支持并发与 `--limit N` 快速冒烟
-- [ ] **SK-12 运维脚本**
+- [x] **SK-12 运维脚本**
   - 文件范围：`scripts/{wait_healthy.py,seed.py,contract_test.py,check_compose.py}`
   - 参考：docs/03-部署规范.md §3 §5、docs/02-工程规范.md §9.2
   - 完成标准：
