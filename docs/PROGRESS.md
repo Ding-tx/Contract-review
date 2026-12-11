@@ -1,8 +1,8 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 0 / M0.1
-- 下一个任务：SK-01
+- 当前阶段 / 里程碑：阶段 0 / M0.2（M0.1 工具链已完成：SK-01～SK-03）
+- 下一个任务：SK-04
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：无
 - 评测最新结果：未建立
@@ -49,3 +49,16 @@
   - mypy 同样报 `Duplicate module named "test_import"`；加 `explicit_package_bases = true`，并把各包 `src` 目录列入 `mypy_path`（使源码模块名仍为导入名），tests 放宽规则的 override 改为 `["tests.*", "*.tests.*"]`（已用临时的无注解测试函数确认 override 生效）。**后续新增服务（CR-01）时需把 `services/<svc>/src` 追加到 `mypy_path`。**
 - 新增依赖 / 配置 / 表字段：无第三方依赖；新增 4 个 workspace 包
 - 下一步：SK-03
+
+## 2026-12-11 · SK-03 回填版本表
+- 状态：完成（M0.1 里程碑结束）
+- 改动：`docs/02-工程规范.md` §2 "锁定版本"列，并加一行说明回填口径
+- 验证：
+  - 逐项对照 `uv.lock`：ruff 0.17.7、mypy 2.4.1、pytest 9.2.0、pytest-asyncio 1.5.0、httpx 0.29.0、pydantic 2.14.4，`requires-python = "==3.12.*"`（本机解释器 3.12.3）
+  - 尚未进入 lock 的组件（FastAPI、pydantic-settings、SQLAlchemy/Alembic、Celery、LangGraph、mcp、structlog、Langfuse）标"待引入（首次引入的任务号）"；PostgreSQL / Redis 为镜像版本，不进 lock，留 SK-13 核对
+  - 里程碑结束执行 `make test`：4 passed，coverage TOTAL 100%（无集成测试）
+  - `make lint` ✅、`make test-fast` 4 passed
+- 完成标准逐条：1 ✅（lock 中已有的组件全部一致；未引入的组件需在后续任务 `uv add` 后回填，各任务完成时顺带更新本表）
+- 坑：mypy 已到 2.x 主版本线，表中版本线写的是"最新稳定版"，不涉及 ADR
+- 新增依赖 / 配置 / 表字段：无
+- 下一步：SK-04

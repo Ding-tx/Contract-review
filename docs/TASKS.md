@@ -26,7 +26,7 @@
     1. 每个包有 `pyproject.toml`（hatchling、src 布局）、`src/<导入名>/__init__.py`、`tests/unit/test_import.py`
     2. `make lint` 通过（含 lint-imports）
     3. 临时写一个违反契约的 import，确认 `lint-imports` 报错后删除，过程写入 PROGRESS
-- [ ] **SK-03 回填版本表**
+- [x] **SK-03 回填版本表**
   - 依赖：SK-02
   - 文件范围：`docs/02-工程规范.md` §2
   - 完成标准：锁定版本列与 `uv.lock` 一致
