@@ -567,6 +567,7 @@ dependencies = [
     { name = "adp-mcp-kit" },
     { name = "alembic" },
     { name = "celery", extra = ["redis"] },
+    { name = "python-multipart" },
 ]
 
 [package.metadata]
@@ -576,6 +577,7 @@ requires-dist = [
     { name = "adp-mcp-kit", editable = "packages/mcp_kit" },
     { name = "alembic", specifier = ">=1.20.1" },
     { name = "celery", extras = ["redis"], specifier = ">=5,<6" },
+    { name = "python-multipart", specifier = ">=0.0.20" },
 ]
 
 [[package]]

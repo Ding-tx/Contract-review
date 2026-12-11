@@ -9,6 +9,7 @@ dependencies = [
     "adp-mcp-kit",
     "alembic>=1.20.1",
     "celery[redis]>=5,<6",
+    "python-multipart>=0.0.20",
 ]
 
 [tool.uv.sources]

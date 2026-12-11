@@ -122,7 +122,7 @@
   - 文件范围：`SVC/src/contract_review/infra/orm.py`、`SVC/migrations/`
   - 参考：docs/design/数据模型.md §2
   - 完成标准：`make migrate S=contract-review` 建出全部表；`alembic downgrade base` 可回退；集成测试覆盖一次 upgrade/downgrade
-- [ ] **CR-03 契约落地与契约测试**
+- [x] **CR-03 契约落地与契约测试**
   - 依赖：CR-01
   - 文件范围：`SVC/src/contract_review/api/`（路由占位与 schemas.py）
   - 参考：`contracts/contract-review/openapi.yaml`、docs/02-工程规范.md §9.2
@@ -240,3 +240,8 @@
 
 
 ## 新增任务（AI 在此追加执行中发现的任务，格式同上，ID 用 CR-9xx）
+- [ ] **CR-901 外部系统用服务 token 调用业务接口**
+  - 依赖：CR-05
+  - 来源：CR-03 发现。PRD §2 有"外部系统（服务 token）通过 API 提交合同、回调获取结果"，但 `.env.example` 没有 contract-review 的调用方 token 变量，业务路由目前只接受 JWT（admin / legal_lead / legal_staff）。
+  - 文件范围：`SVC/src/contract_review/api/roles.py`、`SVC/src/contract_review/settings.py`、`.env.example`
+  - 完成标准：新增 `CR_SERVICE_TOKENS`（逗号分隔）；上传、创建任务、查询任务三个接口同时接受 JWT 与服务 token（`uploaded_by` / `created_by` 取固定服务用户 ID）；单测覆盖两种凭证与错误 token 401

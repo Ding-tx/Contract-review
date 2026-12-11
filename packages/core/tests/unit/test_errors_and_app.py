@@ -126,3 +126,19 @@ def test_register_business_code() -> None:
 def test_unregistered_code_defaults_to_500() -> None:
     assert error_spec(49999).http_status == 500
     assert AppError(10001, "自定义").message == "自定义"
+
+
+def test_openapi_lists_health_endpoints_and_login_envelope() -> None:
+    from adp_core.auth import install_auth
+    from adp_core.settings import BaseServiceSettings
+
+    app = _app([])
+    install_auth(app, BaseServiceSettings(_env_file=None), lambda: None)
+    doc = app.openapi()
+    assert "/healthz" in doc["paths"]
+    assert "503" in doc["paths"]["/readyz"]["get"]["responses"]
+    ref = doc["paths"]["/api/v1/auth/login"]["post"]["responses"]["200"]["content"][
+        "application/json"
+    ]["schema"]["$ref"]
+    envelope = doc["components"]["schemas"][ref.rsplit("/", 1)[1]]
+    assert set(envelope["required"]) == {"code", "message", "trace_id"}

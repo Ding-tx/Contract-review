@@ -15,6 +15,12 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from contract_review import __doc__ as _doc
+from contract_review.api import (
+    routes_checklists,
+    routes_contracts,
+    routes_feedback,
+    routes_reviews,
+)
 from contract_review.api.deps import Container, get_user_store
 from contract_review.settings import Settings
 
@@ -78,4 +84,6 @@ def create_app(
         storage=storage,
     )
     install_auth(app, settings, get_user_store)
+    for module in (routes_contracts, routes_reviews, routes_feedback, routes_checklists):
+        app.include_router(module.router)
     return app

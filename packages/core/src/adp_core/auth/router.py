@@ -14,6 +14,7 @@ from adp_core.auth.security import Principal, hash_password, issue_token, verify
 from adp_core.auth.store import UserStore
 from adp_core.errors import UNAUTHENTICATED, AppError
 from adp_core.fastapi.handlers import ok
+from adp_core.fastapi.schemas import Envelope
 from adp_core.logging import get_logger
 from adp_core.settings import BaseServiceSettings
 
@@ -44,7 +45,7 @@ def make_auth_router(user_store: Callable[..., Any]) -> APIRouter:
     """创建登录路由；``user_store`` 是返回 ``UserStore`` 的 FastAPI 依赖。"""
     router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
-    @router.post("/login")
+    @router.post("/login", response_model=Envelope[LoginData], summary="登录，返回 JWT")
     async def login(
         body: LoginRequest,
         request: Request,

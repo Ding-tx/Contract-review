@@ -348,3 +348,18 @@
 - 完成标准逐条：建出全部表 ✅ · `downgrade base` 可回退 ✅ · 集成测试覆盖 upgrade / downgrade ✅
 - 新增依赖 / 配置 / 表字段：表 `contract_review.*` 9 张（数据模型 §2 已定义）；无新依赖
 - 下一步：CR-03
+
+## 2026-12-11 · CR-03 契约落地与契约测试
+- 状态：完成
+- 改动：`services/contract-review/src/contract_review/api/{schemas.py,roles.py,routes_contracts.py,routes_reviews.py,routes_feedback.py,routes_checklists.py}`、`main.py`（挂载路由）；测试 `tests/unit/test_contract_routes.py`；范围外：`adp_core/fastapi/schemas.py`（通用 `Envelope[T]` / `ErrorEnvelope`）、`adp_core/fastapi/app.py`（/healthz、/readyz 改为出现在 OpenAPI 中，契约里有这两个路径）、`adp_core/auth/router.py`（登录接口声明 `response_model=Envelope[LoginData]`，契约要求 200 响应含 code / message / trace_id）
+- 设计要点：
+  - 所有业务路由按契约注册，响应模型为 `Envelope[...]`；路径 ID 与 `contract_id` 用 UUID 类型，非法值返回 400 + 10001。
+  - 权限：上传、审查、意见、反馈要求 `legal_staff / legal_lead / admin`；导入清单要求 `legal_lead / admin`（PRD §2：主管维护清单）。
+  - 未实现的接口统一 `raise AppError(10010)` → 501。
+- 验证：
+  - `make contract-test`：`契约测试通过 ✅（contract-review, mcp-law-search）`
+  - `make lint` ✅；`make test-fast`：151 passed（新增 25 个：11 个未实现接口逐个断言 501 + 10010、逐个断言未登录 401、清单导入角色不足 403、非法 UUID 400、OpenAPI 含健康检查与登录包络）
+- 完成标准逐条：所有路由已注册 ✅ · 未实现返回 501 + 10010 ✅ · `make contract-test` 通过 ✅
+- 发现：PRD 中外部系统用服务 token 调用 API，但还没有对应配置；追加任务 CR-901（不影响 M1）。
+- 新增依赖 / 配置 / 表字段：contract-review 新增 `python-multipart`（FastAPI 解析 multipart 上传的必需依赖）
+- 下一步：CR-04

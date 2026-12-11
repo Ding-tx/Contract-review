@@ -52,11 +52,11 @@ def create_base_app(
     install_exception_handlers(app)
     checks = tuple(readiness_checks)
 
-    @app.get("/healthz", include_in_schema=False)
+    @app.get("/healthz", summary="存活检查")
     async def healthz() -> dict[str, object]:
         return ok({"status": "ok"})
 
-    @app.get("/readyz", include_in_schema=False)
+    @app.get("/readyz", summary="就绪检查", responses={503: {"description": "依赖不可用"}})
     async def readyz() -> JSONResponse:
         results = await asyncio.gather(*(_run_check(c) for c in checks))
         detail = {c.name: (r or "ok") for c, r in zip(checks, results, strict=True)}
