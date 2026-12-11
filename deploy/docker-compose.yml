@@ -15,7 +15,8 @@ x-ready: &ready
 services:
   # ================= infra =================
   postgres:
-    image: pgvector/pgvector:pg16
+    # 固定 pgvector 0.8.x（版本基线）；pg16 浮动标签已指向 pgvector 1.x，升级主版本需写 ADR
+    image: pgvector/pgvector:0.8.7-pg16
     profiles: [infra, app, all]
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -37,8 +38,11 @@ services:
     networks: [adp_net]
     restart: unless-stopped
 
+  # MinIO 官方已停止发布社区版镜像（Docker Hub 上的 minio/minio、minio/mc 已无法拉取）。
+  # 改用仍在维护的社区 fork pgsty/minio（同一代码线，AGPLv3，镜像内含 mc），固定版本标签。
+  # 决定记录见 docs/PROGRESS.md"人工决定"区（2026-12-11）。
   minio:
-    image: minio/minio:latest
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
     profiles: [infra, app, all]
     command: server /data --console-address ":9001"
     environment:
@@ -51,7 +55,7 @@ services:
     restart: unless-stopped
 
   minio-init:
-    image: minio/mc:latest
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z   # 复用 minio 镜像中的 mc，少拉一个镜像
     profiles: [infra, app, all]
     depends_on: {minio: {condition: service_healthy}}
     env_file: ../.env

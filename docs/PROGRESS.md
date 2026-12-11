@@ -5,7 +5,7 @@
 - 下一个任务：SK-11
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
-  - 待验证：Docker Hub 拉不到 `minio/minio`、`minio/mc`，compose 的 minio / minio-init 无法启动；`S3Storage` 对真实 MinIO 的集成测试待镜像问题解决后重跑（SK-13 处理，需人决定镜像来源），见 SK-07 日志
+  - 待验证：部署规范 §8 第 5 条"断开 Redis 后 /readyz 返回 503 并指明 redis"需要带 redis 就绪检查的服务，CR-01 创建 contract-review-api 后验证（见 SK-13 日志）
 - 评测最新结果：未建立
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 purchase=2025.06
 
@@ -14,6 +14,7 @@
 |---|---|---|
 | 2026-12-10 | 前端技术选型（CR-25） | Vite + React + TypeScript，nginx 托管 |
 | 2026-12-10 | findings 金标准审核 | 人工并行审核，不阻塞开发；未审核数据单独分组报告 |
+| 2026-12-11 | MinIO 镜像来源（SK-13） | 用户决定"换一个仍在维护的 MinIO 镜像源"；AI 选定社区维护的 fork `pgsty/minio`，固定标签 `RELEASE.2026-08-04T00-00-00Z`，minio-init 复用该镜像内的 mc（AI 代为记录） |
 | 2026-12-11 | 未知异常 / readyz 失败的错误码（SK-06） | 采纳 10000 服务内部错误，补入工程规范 §6（用户在项目 thread 的决策卡上选择，AI 代为记录） |
 
 ---
@@ -257,3 +258,22 @@
 - 坑：契约信封里的 `data` 不在 required 中，只检查 required 会漏掉 data 内部的字段；改为"required 必须存在 + 双方都有的字段递归比较"（测试先失败暴露）。
 - 新增依赖 / 配置 / 表字段：无（脚本使用已有的 pyyaml）
 - 下一步：SK-13
+
+## 2026-12-11 · SK-13 infra 一键启动
+- 状态：完成（§8 第 5 条待 CR-01 验证）
+- 改动：`deploy/docker-compose.yml`（只改 infra 段：minio / minio-init 镜像、postgres 镜像标签）；`docs/02-工程规范.md` 版本表；`deploy/init/` 无需改动
+- 内容：
+  - MinIO：官方已停止发布社区版镜像（`minio/minio`、`minio/mc` 在 Docker Hub 上 `pull access denied`）。按用户决定换成仍在维护的社区 fork `pgsty/minio`（同一代码线、AGPLv3、镜像内含 mc，Dokploy 等项目也在迁移到它），固定标签 `RELEASE.2026-08-04T00-00-00Z`；minio-init 复用同一镜像的 mc（`mc mb -p` 幂等）。参考：pgsty/minio 镜像页 https://hub.docker.com/r/pgsty/minio 、项目说明 https://silo.pgsty.com/blog/post/minio-resurrect/
+  - PostgreSQL：浮动标签 `pgvector/pgvector:pg16` 现在给出 pgvector 1.0.0（实测 `extversion=1.0.0`），超出版本基线 0.8.x，升级主版本需 ADR；因此固定为 `pgvector/pgvector:0.8.7-pg16`（0.8.x 最新可用标签，0.8.8 起不存在）。
+- §8 清单验证（本机 dockerd，镜像已缓存）：
+  1. `make up PROFILE=infra`：用全新项目名（`COMPOSE_PROJECT_NAME=cr-sk13`，全新数据卷，init 脚本执行）6 秒全部就绪，`wait_healthy` 输出"就绪 4/4"✅；首次拉镜像的时间取决于网络，本次未计入。
+  2. `make down && make up PROFILE=infra` 后 PG 表数据与 MinIO 对象都还在 ✅（写入探针 → down → up → 读回 → 清理）
+  3. `docker compose -f deploy/docker-compose.yml config` 无报错（`--profile all` 也无报错）✅
+  4. `scripts/check_compose.py`：通过 ✅
+  5. 断开 Redis 后 `/readyz` 503：还没有检查 redis 的服务，写入待验证清单，CR-01 验证 ⏳
+- 其他验证：`make test`（真实 MinIO + PG + Redis）114 passed，覆盖率 97%；`adp_test` 库含 auth / contract_review / law_kb 三个 schema，pgvector 0.8.7。
+- 坑：
+  - 旧项目卷里已有 pgvector 1.0.0 创建的扩展，换回 0.8.7 镜像后不能直接复用；规则禁止删卷，因此验证使用新的项目名。**如果你的机器上已经用旧镜像起过 infra，需要你手动删 `contract-review_pg_data` 卷后重建**（AI 不执行删卷）。
+  - pgsty/minio 镜像内以 root 运行；check_compose 只要求自建镜像非 root，第三方 infra 镜像不在要求内。
+- 新增依赖 / 配置 / 表字段：无
+- 下一步：SK-14
