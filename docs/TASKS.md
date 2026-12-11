@@ -39,7 +39,7 @@
     1. `BaseServiceSettings` 含公共字段；子类可声明自己的 env_prefix
     2. `check_env_example.py` 能发现 Settings 有而 `.env.example` 缺的字段（单测）
     3. `check_env.py` 在 `ENV=prod` 且存在 `change-me` 时退出码 1（单测）
-- [ ] **SK-05 日志与 trace**
+- [x] **SK-05 日志与 trace**
   - 文件范围：`adp_core/logging.py`、`adp_core/fastapi/middleware.py`
   - 参考：docs/02-工程规范.md §5
   - 完成标准：JSON 日志含必带字段；中间件生成或透传 `X-Trace-Id`；脱敏 processor 对规定键生效（单测断言输出）

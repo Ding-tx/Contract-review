@@ -79,3 +79,19 @@
 - 坑：先写了实现再补测试，未严格按"先失败后通过"顺序；测试覆盖了全部完成标准。
 - 新增依赖 / 配置 / 表字段：adp-core 新增 `pydantic-settings`（Settings 基类，规范指定）、`python-dotenv`（解析 `.env` / `.env.example`，pydantic-settings 本身也依赖它，这里显式声明）；无新增环境变量
 - 下一步：SK-05
+
+## 2026-12-11 · SK-05 日志与 trace
+- 状态：完成
+- 改动：`packages/core/src/adp_core/logging.py`、`packages/core/src/adp_core/fastapi/{__init__.py,middleware.py}`；测试 `test_logging.py`、`test_trace_middleware.py`；`packages/core/pyproject.toml`、`uv.lock`；范围外：根 `pyproject.toml`（tests 的 ruff per-file-ignores 增加 S105/S106，测试里的假口令会触发"硬编码密码"告警，SK-08 认证测试同样需要）；`docs/02-工程规范.md` 版本表
+- 设计要点：
+  - `configure_logging(service, level, stream)` 配置 structlog：JSON 单行（`ensure_ascii=False`），字段 `ts`（ISO UTC）、`level`、`service`、`trace_id`、`event`，`get_logger(__name__)` 额外带 `logger`。
+  - trace_id 存在 contextvar（`get_trace_id` / `set_trace_id` / `reset_trace_id`），Celery、MCP 透传在 CR-05 / SK-10 中复用这些函数。
+  - 脱敏 processor 对 `phone、id_card、content、text、password、token、sql_result` 掩码为 `***`，大小写不敏感，递归处理嵌套 dict / list。
+  - `TraceMiddleware` 是纯 ASGI 中间件：合法的 `X-Trace-Id`（`[A-Za-z0-9._-]{1,64}`）透传，否则生成 32 位十六进制；写回响应头，并放入 `request.state.trace_id`。
+- 验证：
+  - `make lint` ✅（mypy 16 个文件无问题）
+  - `make test-fast`：25 passed（新增 8 个：必带字段、脱敏含嵌套、级别过滤、中文不转义、生成 / 透传 / 拒绝非法 trace_id、请求内日志带 trace_id）
+- 完成标准逐条：JSON 必带字段 ✅ · 中间件生成或透传 ✅ · 脱敏对规定键生效（断言输出）✅
+- 坑：Starlette 1.10 的 TestClient 对 httpx 给出 DeprecationWarning（建议 httpx2），只影响测试输出，暂不处理。
+- 新增依赖 / 配置 / 表字段：adp-core 新增 `structlog`（规范指定日志库）、`fastapi`（中间件与 SK-06 基础 app，规范指定）
+- 下一步：SK-06
