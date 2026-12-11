@@ -150,3 +150,27 @@ def test_service_token(monkeypatch: pytest.MonkeyPatch) -> None:
     assert (bad.status_code, bad.json()["code"]) == (401, 10002)
     assert client.get("/internal").status_code == 401
     auth_deps._service_tokens.cache_clear()
+
+
+def test_unknown_user_still_runs_password_verification(monkeypatch: pytest.MonkeyPatch) -> None:
+    """用户不存在时也要做一次哈希校验，避免通过响应时间枚举用户名。"""
+    from adp_core.auth import router as auth_router
+
+    calls: list[str] = []
+    real = auth_router.verify_password  # type: ignore[attr-defined]
+
+    def spy(password_hash: str, password: str) -> bool:
+        calls.append(password_hash)
+        return real(password_hash, password)
+
+    monkeypatch.setattr(auth_router, "verify_password", spy)
+    resp = _login(TestClient(_app()), "nobody", "x")
+    assert resp.status_code == 401
+    assert len(calls) == 1
+    assert calls[0].startswith("$argon2id$")
+
+
+def test_overlong_credentials_rejected_before_hashing() -> None:
+    resp = _login(TestClient(_app()), "alice", "x" * 1025)
+    assert resp.status_code == 400
+    assert resp.json()["code"] == 10001

@@ -1,8 +1,8 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 0 / M0.3（M0.1 工具链、M0.2 adp_core 已完成：SK-01～SK-08）
-- 下一个任务：SK-09
+- 当前阶段 / 里程碑：阶段 0 / M0.4（M0.1～M0.3 已完成：SK-01～SK-10）
+- 下一个任务：SK-11
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
   - 待验证：Docker Hub 拉不到 `minio/minio`、`minio/mc`，compose 的 minio / minio-init 无法启动；`S3Storage` 对真实 MinIO 的集成测试待镜像问题解决后重跑（SK-13 处理，需人决定镜像来源），见 SK-07 日志
@@ -153,3 +153,70 @@
 - 坑：`router.py` 不能用 `from __future__ import annotations`，否则 `Annotated[UserStore, Depends(user_store)]` 被字符串化，FastAPI 解析不到局部变量 `user_store`，把它当成 query 参数（单测先失败暴露，返回 400 `query.store`）。
 - 新增依赖 / 配置 / 表字段：adp-core 新增 `argon2-cffi`（规范指定 argon2）、`pyjwt`（JWT HS256）；表 `auth.users`（规范 §7 已定义，由 CR-02 迁移创建）
 - 下一步：SK-09（M0.3 adp_llm）
+
+## 2026-12-11 · SK-08 补审（已合并的 adp_core，PR #3）
+- 状态：完成
+- 范围：人工逐文件审读 `adp_core` 的 auth、logging、fastapi、db、storage、settings，重点看认证与安全。
+- 发现并修复（均先写复现测试，确认失败后修复）：
+  1. 登录时用户不存在会跳过 argon2 校验，响应明显更快，可据此枚举用户名 → 用户不存在时对固定的假哈希做一次校验（`test_unknown_user_still_runs_password_verification`）。
+  2. 登录请求未限制长度，超长口令会让 argon2 消耗大量 CPU → `username` / `password` 限 1–1024 字符，超长返回 400 + 10001（`test_overlong_credentials_rejected_before_hashing`）。契约只规定 required 与类型，不受影响。
+  3. 多个 migrate 进程并发执行 `ensure_bootstrap_admin` 时，后提交者因唯一约束抛 IntegrityError → 捕获后回滚并返回 False（集成测试 `test_concurrent_bootstrap_creates_single_admin`，4 个并发，结果恰好一个 True、表中 1 行）。
+- 审过未改：JWT 固定 HS256 且强制 exp / sub / tenant_id / role；服务 token 常量时间比较、空列表全部拒绝；脱敏递归嵌套结构；500 响应不含异常信息；readyz 失败原因只写异常类型。
+- 验证：`make lint` ✅；`make test-fast` 52 passed；auth / DB 集成测试 3 passed
+- 新增依赖 / 配置 / 表字段：无
+
+## 2026-12-11 · SK-09 模型网关与 FakeLLM
+- 状态：完成
+- 改动：`packages/llm/src/adp_llm/{gateway.py,fake.py,prompts.py,tokens.py,__init__.py}`；测试 `packages/llm/tests/unit/{test_gateway.py,test_fake.py,test_prompts.py}`、fixture `packages/llm/tests/fixtures/llm/demo.yaml`；`packages/llm/pyproject.toml`、`uv.lock`；范围外：`adp_core/settings.py` 新增 `env_value(name)`，`adp_core/auth/deps.py` 改用它（原因见设计要点）；根 `pyproject.toml` dev 组加 `types-PyYAML`；`docs/02-工程规范.md` 版本表
+- 设计要点：
+  - `Gateway(settings, backend=None)`：`chat(model, messages, tools=None, response_model=None)`、`embed(texts)`、`rerank(query, docs)`。逻辑名经 `ADP_LLM_ENDPOINTS` 映射；`asyncio.Semaphore(ADP_LLM_MAX_CONCURRENCY)` 限并发；`asyncio.wait_for(ADP_LLM_TIMEOUT_S)` 超时抛 20001；结构化输出用 `response_format=json_schema`，Pydantic 校验失败把错误回喂重试 1 次，仍失败抛 20002；按逻辑名累计 token（`gw.usage`）；日志只记模型名、耗时、token，不记内容。
+  - 协议实现抽象为 `LLMBackend`：`OpenAIBackend`（openai SDK 调 chat / embeddings；rerank 用 httpx 调 vLLM / Jina 风格 `POST {base_url}/rerank`；超时→20001、上下文超长→20003、其他→20004、工具参数非法 JSON→20002）和 `FakeLLM`。FakeLLM 走同一个 Gateway，所以超时、重试、并发逻辑都能用 FakeLLM 单测。
+  - FakeLLM 实现 §9.1 fixture（model / contains 匹配最后一条 user 消息，content 或 tool_calls，未命中抛 `FakeLLMNoMatchError`），记录 `fake.calls`；另提供确定性伪向量和字符覆盖率 rerank。
+  - `PromptRegistry(package).render(name, version="v1", **vars)`：读 `<package>/prompts/<name>.<version>.jinja2`，StrictUndefined，去掉文件头注释行的换行；`versions(name)` 按数字排序。
+  - Langfuse：只有 `LANGFUSE_ENABLED=true` 时才 `importlib.import_module("langfuse")`；上报失败只告警。langfuse 作为 adp-llm 的可选 extra（`adp-llm[langfuse]`），需要上报的服务在自己的依赖里声明该 extra。
+  - `api_key_env` 指向的变量要在运行时按名字读取，为遵守"配置只经 Settings 读取"，在 adp_core 增加 `env_value(name)`（内部用 pydantic-settings），服务 token 也改用它，去掉 auth 里的重复实现。
+- 验证：
+  - `make lint` ✅（mypy 40 个文件无问题）
+  - `make test-fast`：74 passed（adp_llm 新增 21 个）
+- 完成标准逐条：1 ✅ 2 ✅（`test_logical_name_mapped_to_endpoint`、`test_timeout_raises_20001`、`test_structured_output_retries_once_with_error_feedback`、`test_structured_output_fails_twice_raises_20002`、`test_concurrency_limited`）3 ✅ 4 ✅ 5 ✅（`test_langfuse_not_imported_when_disabled`、`test_langfuse_reports_when_enabled`）
+- 坑：
+  - openai SDK 3.x 底层已换成 httpx2，`AsyncOpenAI(http_client=...)` 要求 httpx2 客户端；测试注入 MockTransport 时 chat / embed 用 httpx2，rerank 用 httpx。
+  - `api_key_env` 指向的变量为空时 openai SDK 直接报"Missing credentials"，被映射成 20004（测试暴露）；改为空时用占位 key `EMPTY`（vLLM 默认不校验）。
+- 新增依赖 / 配置 / 表字段：adp-llm 新增 `openai`（OpenAI 兼容协议，ADR-0002）、`httpx`（rerank）、`jinja2`（Prompt 模板，规范指定）、`pyyaml`（FakeLLM fixture），可选 extra `langfuse>=3,<4`；dev 组新增 `types-PyYAML`（mypy 存根）
+- 下一步：SK-10
+
+## 2026-12-11 · SK-05 修复：模块级 logger 不跟随 configure_logging
+- 状态：完成
+- 现象：写 SK-10 审计日志测试时发现，模块顶部的 `_log = get_logger(__name__)` 在 `configure_logging()` 之前创建，之后的配置对它不生效（输出走 structlog 默认格式，缺 service / JSON）。原因是 `get_logger` 里调用了 `.bind(logger=name)`，导入时就按默认配置生成了 logger。生产中所有模块级 logger 都会受影响。
+- 修复：`get_logger` 改为 `structlog.get_logger(logger_name=name)` 保持惰性代理，由 processor 改名输出为 `logger` 字段（直接用 `logger=` 会与 `structlog.wrap_logger` 参数冲突）。
+- 验证：复现测试 `test_module_level_logger_created_before_configure_uses_new_config` 修复前失败、修复后通过；`make test-fast` 全绿
+- 新增依赖 / 配置 / 表字段：无
+
+## 2026-12-11 · SK-10 MCP 工具包
+- 状态：完成
+- 改动：`packages/mcp_kit/src/adp_mcp_kit/{server.py,client.py,auth.py,audit.py,testing.py,__init__.py}`；测试 `packages/mcp_kit/tests/unit/{test_schema_diff.py,test_server_client.py}`、fixture `tests/fixtures/demo.tools.json`；`packages/mcp_kit/pyproject.toml`、`uv.lock`；`docs/02-工程规范.md` 版本表
+- 设计要点：
+  - `create_mcp_app(name, tools_schema_path, strict=True, tokens_env=...)` 返回 `McpApp`：`@mcp.tool()` 注册工具；`mcp.lifespan()` 放进宿主 FastAPI 的 lifespan，启动时比对已注册工具与 `contracts/*.tools.json`（strict 不一致抛 `ToolSchemaMismatchError`，`strict=False` 只告警），并运行 Streamable HTTP 会话管理器；`app.mount("/", mcp)` 放在其他路由之后，端点 `/mcp`。传输使用 stateless + JSON 响应，便于多副本。
+  - 鉴权：`BearerAuthMiddleware`，token 来自 `tokens_env`（逗号分隔，经 `env_value` 读取），常量时间比较，失败 401。容器内 Host 头是服务名，关闭 SDK 的 DNS rebinding 校验（靠 token 鉴权）。
+  - 审计：`AuditMiddleware`（SDK 的 ServerMiddleware）对 `tools/call` 记 `mcp_tool_call`：caller（token 的 sha256 前 8 位，不记 token）、tool、ok、error_type、duration_ms，不记参数；同时把 `_meta.trace_id` 设为当前 trace_id。
+  - `McpClient(url, token, timeout_s).call(tool, args)`：Bearer 头、`_meta.trace_id` 透传、整体超时抛 `McpTimeoutError`；工具 isError / 连接失败抛 `McpCallError`；返回 structuredContent 或解析文本 JSON。
+  - `assert_tools_match(server_factory, schema_path)` 与启动校验共用 `diff_tool_schemas`：比对工具名、required、属性类型（实现可额外允许 null，对应 Python 可选参数）。
+- 验证：
+  - `make lint` ✅（mypy 47 个文件无问题，lint-imports KEPT）
+  - `make test-fast`：87 passed（adp_mcp_kit 新增 12 个：端到端调用 + trace 透传 + 审计字段且不含参数与 token、无 token / 错误 token 401、工具报错、客户端超时、strict 启动失败、非 strict 告警、Schema 差异各类情况）
+- 完成标准逐条：1 ✅ 2 ✅ 3 ✅ 4 ✅
+- 坑：
+  - MCP SDK 最新为 2.3.x，版本基线是 2.0.x，因此约束 `>=2.0,<2.1`（锁定 2.0.1）。SDK 2.x 已把 FastMCP 更名为 `mcp.server.mcpserver.MCPServer`，客户端为 `mcp.client.Client`，HTTP 层基于 httpx2。
+  - `RequestParamsMeta` 是允许额外键的 TypedDict（PEP 728），mypy 还不支持，传 `trace_id` 时用 cast。
+  - 写审计测试时发现 SK-05 的模块级 logger 问题，已单独修复（见上一节）。
+- 新增依赖 / 配置 / 表字段：adp-mcp-kit 新增 `mcp>=2.0,<2.1`（规范指定）、`httpx2`（MCP SDK 客户端要求的 HTTP 库，McpClient 需要构造带鉴权头的客户端）
+- 下一步：SK-11
+
+## 2026-12-11 · M0.3 开 PR 前代码审核（SK-09、SK-10）
+- 状态：完成
+- 范围：逐文件审读 `adp_llm`（gateway / fake / prompts / tokens）与 `adp_mcp_kit`（server / client / auth / audit / testing），关注正确性、安全、性能。
+- 发现并修复（先写测试确认失败）：
+  1. `McpApp.tokens()` 每个 HTTP 请求都经 pydantic-settings 重新读取环境与 `.env` → 首次读取后缓存（`test_tokens_read_once_not_per_request`）。代价：修改 token 需重启服务，已写入 docstring。
+  2. `OpenAIBackend` 每次调用都重新读取 `api_key_env` → 按变量名缓存（`test_api_key_resolved_once_per_endpoint`）。
+- 审过未改、在 PR 中提示：Langfuse 开启时会把完整 messages（含合同条款）上报到 Langfuse，部署规范中它是自建服务且默认关闭；`McpClient` 每次调用新建连接，量大时再考虑复用。
+- 验证：`make lint` ✅；`make test-fast` 89 passed；PG 集成测试 3 passed

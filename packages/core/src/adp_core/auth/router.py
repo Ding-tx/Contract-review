@@ -7,10 +7,10 @@ from collections.abc import Callable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, FastAPI, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from adp_core.auth.deps import AuthConfig, _auth_config
-from adp_core.auth.security import Principal, issue_token, verify_password
+from adp_core.auth.security import Principal, hash_password, issue_token, verify_password
 from adp_core.auth.store import UserStore
 from adp_core.errors import UNAUTHENTICATED, AppError
 from adp_core.fastapi.handlers import ok
@@ -20,11 +20,16 @@ from adp_core.settings import BaseServiceSettings
 _log = get_logger(__name__)
 
 
-class LoginRequest(BaseModel):
-    """登录请求体。"""
+_MAX_CREDENTIAL_LEN = 1024
+_DUMMY_HASH = hash_password("adp-dummy-password-for-timing")
+"""用户不存在时用它做一次校验，使响应时间与"密码错误"一致，避免枚举用户名。"""
 
-    username: str
-    password: str
+
+class LoginRequest(BaseModel):
+    """登录请求体（限制长度，防止超长口令拖慢 argon2）。"""
+
+    username: str = Field(min_length=1, max_length=_MAX_CREDENTIAL_LEN)
+    password: str = Field(min_length=1, max_length=_MAX_CREDENTIAL_LEN)
 
 
 class LoginData(BaseModel):
@@ -47,11 +52,10 @@ def make_auth_router(user_store: Callable[..., Any]) -> APIRouter:
     ) -> dict[str, Any]:
         config = _auth_config(request)
         user = await store.get_by_username(body.username)
-        if (
-            user is None
-            or not user.is_active
-            or not verify_password(user.password_hash, body.password)
-        ):
+        password_ok = verify_password(
+            user.password_hash if user is not None else _DUMMY_HASH, body.password
+        )
+        if user is None or not user.is_active or not password_ok:
             _log.info("login_failed")
             raise AppError(UNAUTHENTICATED, "用户名或密码错误")
         token, expires_in = issue_token(

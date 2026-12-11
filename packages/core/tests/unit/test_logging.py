@@ -72,3 +72,14 @@ def test_level_filter(stream: io.StringIO) -> None:
 def test_chinese_not_escaped(stream: io.StringIO) -> None:
     get_logger().info("合同已上传")
     assert "合同已上传" in stream.getvalue()
+
+
+def test_module_level_logger_created_before_configure_uses_new_config() -> None:
+    """模块级 ``_log = get_logger(__name__)`` 在 configure_logging 之前创建，也必须按新配置输出。"""
+    early = get_logger("early.module")
+    buf = io.StringIO()
+    configure_logging("late-svc", stream=buf)
+    early.info("after_configure")
+    (record,) = _lines(buf)
+    assert record["service"] == "late-svc"
+    assert record["logger"] == "early.module"

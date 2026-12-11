@@ -87,3 +87,11 @@ def test_insecure_prod_values() -> None:
     }
     assert insecure_prod_values(env) == ["ADP_DATABASE_URL", "ADP_JWT_SECRET"]
     assert insecure_prod_values({**env, "ENV": "dev"}) == []
+
+
+def test_env_value_reads_dynamic_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    from adp_core.settings import env_value
+
+    monkeypatch.setenv("SOME_DYNAMIC_KEY", "v1")
+    assert env_value("SOME_DYNAMIC_KEY") == "v1"
+    assert env_value("SURELY_MISSING_KEY_123", "dflt") == "dflt"

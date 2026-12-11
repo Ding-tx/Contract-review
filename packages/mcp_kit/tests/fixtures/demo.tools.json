@@ -1,0 +1,23 @@
+{
+  "server": {"name": "demo", "version": "0.1.0", "transport": "streamable-http", "path": "/mcp", "auth": "bearer", "frozen": false},
+  "tools": [
+    {
+      "name": "echo",
+      "description": "回显文本",
+      "inputSchema": {
+        "type": "object",
+        "required": ["text"],
+        "properties": {
+          "text": {"type": "string"},
+          "times": {"type": "integer", "default": 1},
+          "tags": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    {
+      "name": "slow",
+      "description": "慢工具",
+      "inputSchema": {"type": "object", "required": ["seconds"], "properties": {"seconds": {"type": "number"}}}
+    }
+  ]
+}

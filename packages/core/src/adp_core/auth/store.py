@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from adp_core.auth.models import User
@@ -76,6 +77,11 @@ async def ensure_bootstrap_admin(session: AsyncSession, settings: BaseServiceSet
             is_active=True,
         )
     )
-    await session.commit()
+    try:
+        await session.commit()
+    except IntegrityError:  # 多个 migrate 进程并发：用户名唯一约束保证只建一个
+        await session.rollback()
+        _log.info("bootstrap_admin_exists")
+        return False
     _log.info("bootstrap_admin_created")
     return True

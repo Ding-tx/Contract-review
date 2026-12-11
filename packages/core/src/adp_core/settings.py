@@ -100,6 +100,20 @@ class BaseServiceSettings(BaseSettings):
     )
 
 
+def env_value(name: str, default: str = "") -> str:
+    """经 pydantic-settings 读取单个名称在运行时才确定的环境变量（同样读取 .env）。
+
+    用于 ``ADP_LLM_ENDPOINTS`` 中的 ``api_key_env``、``require_service_token(env_name)`` 等
+    场景，遵守"配置只经 Settings 读取、业务代码不直接用 os.getenv"。
+    """
+
+    class _One(BaseSettings):
+        model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+        value: str = Field(default, validation_alias=name, description="动态读取的单个变量")
+
+    return _One().value
+
+
 def field_env_names(cls: type[BaseSettings], name: str, field: FieldInfo) -> list[str]:
     """返回某个字段会读取的环境变量名（大写）。"""
     alias = field.validation_alias

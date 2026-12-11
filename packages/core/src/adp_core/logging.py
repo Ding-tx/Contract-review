@@ -73,6 +73,8 @@ def redact_processor(_: WrappedLogger, __: str, event_dict: EventDict) -> EventD
 
 
 def _add_context(_: WrappedLogger, __: str, event_dict: EventDict) -> EventDict:
+    if "logger_name" in event_dict:
+        event_dict.setdefault("logger", event_dict.pop("logger_name"))
     event_dict.setdefault("service", _service_name)
     event_dict.setdefault("trace_id", get_trace_id())
     return event_dict
@@ -102,7 +104,8 @@ def configure_logging(service: str, level: str = "INFO", stream: TextIO | None =
 
 def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:
     """获取 logger；``name`` 通常传 ``__name__``，输出为 ``logger`` 字段。"""
-    logger = structlog.get_logger()
-    if name:
-        logger = logger.bind(logger=name)
+    # 必须把 name 作为 initial_values 传给 get_logger（保持惰性代理）；若在这里 .bind()，
+    # 模块导入时就会按当时的默认配置生成 logger，之后的 configure_logging 对它不生效。
+    # 键名不能直接用 logger（与 structlog.wrap_logger 的参数冲突），由 _add_context 改名输出。
+    logger = structlog.get_logger(logger_name=name) if name else structlog.get_logger()
     return cast(structlog.stdlib.BoundLogger, logger)

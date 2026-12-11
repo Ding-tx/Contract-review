@@ -65,3 +65,33 @@ async def test_bootstrap_admin_idempotent_and_login() -> None:
         async with engine.begin() as conn:
             await conn.run_sync(drop_auth_tables)
         await engine.dispose()
+
+
+async def test_concurrent_bootstrap_creates_single_admin() -> None:
+    import asyncio
+
+    settings = BaseServiceSettings(
+        _env_file=None,
+        bootstrap_admin_user="race_admin",
+        bootstrap_admin_password=SecretStr("race-pw"),
+    )
+    engine = make_test_engine()
+    factory = create_session_factory(engine)
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text("CREATE SCHEMA IF NOT EXISTS auth"))
+            await conn.run_sync(drop_auth_tables)
+            await conn.run_sync(create_auth_tables)
+
+        async def run() -> bool:
+            async with factory() as session:
+                return await ensure_bootstrap_admin(session, settings)
+
+        results = await asyncio.gather(*(run() for _ in range(4)))
+        assert results.count(True) == 1
+        async with factory() as session:
+            assert await session.scalar(text("SELECT count(*) FROM auth.users")) == 1
+    finally:
+        async with engine.begin() as conn:
+            await conn.run_sync(drop_auth_tables)
+        await engine.dispose()

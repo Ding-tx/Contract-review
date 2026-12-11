@@ -65,7 +65,7 @@
     4. 单测覆盖：正确登录、错误密码、过期 token、角色不足
 
 ### M0.3 adp_llm 与 adp_mcp_kit
-- [ ] **SK-09 模型网关与 FakeLLM**
+- [x] **SK-09 模型网关与 FakeLLM**
   - 文件范围：`packages/llm/src/adp_llm/{gateway.py,fake.py,prompts.py,tokens.py}`
   - 参考：docs/02-工程规范.md §9.1 §11 §12、docs/adr/ADR-0002
   - 完成标准：
@@ -74,7 +74,7 @@
     3. FakeLLM 实现 §9.1 的 fixture 格式并记录调用
     4. `PromptRegistry` 按包和版本渲染 Jinja2
     5. `LANGFUSE_ENABLED=true` 时上报，false 时不导入 langfuse
-- [ ] **SK-10 MCP 工具包**
+- [x] **SK-10 MCP 工具包**
   - 文件范围：`packages/mcp_kit/src/adp_mcp_kit/{server.py,client.py,auth.py,audit.py,testing.py}`
   - 参考：docs/adr/ADR-0003
   - 完成标准：

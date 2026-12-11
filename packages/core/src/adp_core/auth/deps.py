@@ -8,11 +8,10 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from fastapi import Request
-from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from adp_core.auth.security import Principal, decode_token
 from adp_core.errors import PERMISSION_DENIED, UNAUTHENTICATED, AppError
+from adp_core.settings import env_value
 
 SERVICE_ROLE = "service"
 
@@ -63,13 +62,8 @@ def require_role(*roles: str) -> Callable[[Request], Awaitable[Principal]]:
 
 @lru_cache(maxsize=32)
 def _service_tokens(env_name: str) -> frozenset[str]:
-    """经 pydantic-settings 读取逗号分隔的 token 列表（遵守"只经 Settings 读取配置"）。"""
-
-    class _Tokens(BaseSettings):
-        model_config = SettingsConfigDict(env_file=".env", extra="ignore")
-        value: str = Field("", validation_alias=env_name, description="逗号分隔的服务 token")
-
-    raw = _Tokens().value
+    """读取逗号分隔的 token 列表（经 ``adp_core.settings.env_value``）。"""
+    raw = env_value(env_name)
     return frozenset(t.strip() for t in raw.split(",") if t.strip())
 
 
