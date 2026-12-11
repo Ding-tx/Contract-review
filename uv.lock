@@ -47,12 +47,14 @@ source = { editable = "packages/eval_kit" }
 dependencies = [
     { name = "adp-core" },
     { name = "adp-llm" },
+    { name = "pyyaml" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "adp-core", editable = "packages/core" },
     { name = "adp-llm", editable = "packages/llm" },
+    { name = "pyyaml", specifier = ">=6.0.4" },
 ]
 
 [[package]]

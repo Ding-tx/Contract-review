@@ -84,11 +84,11 @@
     4. `assert_tools_match()` 可用于契约测试
 
 ### M0.4 adp_eval_kit、脚本与部署
-- [ ] **SK-11 评测运行器**
+- [x] **SK-11 评测运行器**
   - 文件范围：`packages/eval_kit/src/adp_eval_kit/{dataset.py,registry.py,runner.py,metrics.py,report.py,cli.py}`
   - 参考：docs/02-工程规范.md §10
   - 完成标准：读取 `evals/registry.yaml`；运行指定项目 / 子集；按 group_by 分组汇总；输出 json + md 报告；与 baseline 比较并设置退出码；支持并发与 `--limit N` 快速冒烟
-- [ ] **SK-12 运维脚本**
+- [x] **SK-12 运维脚本**
   - 文件范围：`scripts/{wait_healthy.py,seed.py,contract_test.py,check_compose.py}`
   - 参考：docs/03-部署规范.md §3 §5、docs/02-工程规范.md §9.2
   - 完成标准：
@@ -96,10 +96,10 @@
     2. `seed.py <svc>` 执行 `deploy/seed/<svc>/` 下的导入（约定入口 `deploy/seed/<svc>/seed.py:main`）
     3. `contract_test.py` 实现工程规范 §9.2；当前没有服务时输出"无服务"并退出 0
     4. `check_compose.py` 断言所有自建服务非 root、长期服务都有 healthcheck
-- [ ] **SK-13 infra 一键启动**
+- [x] **SK-13 infra 一键启动**
   - 文件范围：`deploy/docker-compose.yml`（只调整 infra 段）、`deploy/init/`
   - 完成标准：docs/03-部署规范.md §8 清单全部满足（没有 Docker 时按规程 §8 记录待验）
-- [ ] **SK-14 CI**
+- [x] **SK-14 CI**
   - 文件范围：`.github/workflows/ci.yml`
   - 完成标准：PR 上跑 lint、test-fast、contract-test；main 分支额外起 infra 跑 `make test`
 

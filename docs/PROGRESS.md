@@ -1,11 +1,13 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 0 / M0.4（M0.1～M0.3 已完成：SK-01～SK-10）
-- 下一个任务：SK-11
+- 当前阶段 / 里程碑：阶段 0 任务全部完成（SK-01～SK-14）；待人确认后打 tag `v0.1-skeleton`，随后进入阶段 1 / M1
+- 下一个任务：CR-01
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
-  - 待验证：Docker Hub 拉不到 `minio/minio`、`minio/mc`，compose 的 minio / minio-init 无法启动；`S3Storage` 对真实 MinIO 的集成测试待镜像问题解决后重跑（SK-13 处理，需人决定镜像来源），见 SK-07 日志
+  - 待人工验收：阶段 0 验收后打 tag `v0.1-skeleton`（AI 未打 tag，等人确认）
+  - 待验证：CI 工作流在 GitHub Actions 上的首次运行结果（见 SK-14）
+  - 待验证：部署规范 §8 第 5 条"断开 Redis 后 /readyz 返回 503 并指明 redis"需要带 redis 就绪检查的服务，CR-01 创建 contract-review-api 后验证（见 SK-13 日志）
 - 评测最新结果：未建立
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 purchase=2025.06
 
@@ -14,6 +16,7 @@
 |---|---|---|
 | 2026-12-10 | 前端技术选型（CR-25） | Vite + React + TypeScript，nginx 托管 |
 | 2026-12-10 | findings 金标准审核 | 人工并行审核，不阻塞开发；未审核数据单独分组报告 |
+| 2026-12-11 | MinIO 镜像来源（SK-13） | 用户决定"换一个仍在维护的 MinIO 镜像源"；AI 选定社区维护的 fork `pgsty/minio`，固定标签 `RELEASE.2026-08-04T00-00-00Z`，minio-init 复用该镜像内的 mc（AI 代为记录） |
 | 2026-12-11 | 未知异常 / readyz 失败的错误码（SK-06） | 采纳 10000 服务内部错误，补入工程规范 §6（用户在项目 thread 的决策卡上选择，AI 代为记录） |
 
 ---
@@ -220,3 +223,77 @@
   2. `OpenAIBackend` 每次调用都重新读取 `api_key_env` → 按变量名缓存（`test_api_key_resolved_once_per_endpoint`）。
 - 审过未改、在 PR 中提示：Langfuse 开启时会把完整 messages（含合同条款）上报到 Langfuse，部署规范中它是自建服务且默认关闭；`McpClient` 每次调用新建连接，量大时再考虑复用。
 - 验证：`make lint` ✅；`make test-fast` 89 passed；PG 集成测试 3 passed
+
+## 2026-12-11 · SK-11 评测运行器
+- 状态：完成
+- 改动：`packages/eval_kit/src/adp_eval_kit/{dataset.py,registry.py,runner.py,metrics.py,report.py,cli.py,__init__.py}`；测试 `packages/eval_kit/tests/unit/test_eval_kit.py`；`packages/eval_kit/pyproject.toml`、`uv.lock`
+- 设计要点：
+  - `register(project, subsets=[Subset(name, dataset, target, metrics, group_by)])`，`load_project` 按 `evals/registry.yaml` 导入服务的评测模块。
+  - 指标为 `Metric(name, fn, higher_is_better)`，`fn(results) -> {键: 值}`，键加子集前缀；内置通用指标 `accuracy`、`recall_at_k`、`mrr_at_k`、`p95_seconds`；findings 召回率等项目指标由服务的 `evals.py` 定义。
+  - 运行：asyncio 并发（`--concurrency`）、`--limit N` 冒烟、target 同步 / 异步皆可；单个样例异常记入失败列表不中断评测（该样例在 accuracy 等指标中算错）。
+  - 分组：按 `group_by` 字段（列表字段每个值一组，如 tags）分别计算全部指标，键为 `<subset>.<metric>.<group>`。
+  - 报告：`reports/<项目>/<时间戳>.{json,md}`；baseline 比较：键以 `_max` 结尾或指标声明越低越好时阈值为上限，其余为下限；只比较本次运行过的子集，运行过但缺少指标视为失败。
+  - 退出码：0 达标、1 低于 baseline、2 配置错误。
+- 验证：
+  - `make lint` ✅（mypy 54 个文件无问题）
+  - `make test-fast`：98 passed（新增 10 个：达标出报告含分组、低于阈值（含分组阈值）退出 1、上限键、越低越好指标、缺失指标、limit 与并发、样例异常不中断、配置错误退出 2、检索指标与分位数）
+  - `make eval P=contract-review`：输出"无法导入评测模块 contract_review.evals"，退出码 2（服务尚未创建，CR 阶段注册后可运行）
+- 完成标准逐条：读取 registry ✅ · 指定项目 / 子集 ✅ · group_by 分组 ✅ · json + md ✅ · baseline 比较与退出码 ✅ · 并发与 `--limit` ✅
+- 坑：baseline 中 `perf.p95_seconds_20pages` 没有 `_max` 后缀但越低越好，因此比较方向由产出该键的指标声明（`higher_is_better=False`），不靠键名猜。
+- 新增依赖 / 配置 / 表字段：adp-eval-kit 新增 `pyyaml`（读取 registry.yaml）
+- 下一步：SK-12
+
+## 2026-12-11 · SK-12 运维脚本
+- 状态：完成
+- 改动：`scripts/{wait_healthy.py,seed.py,contract_test.py,check_compose.py}`；测试 `packages/core/tests/unit/test_ops_scripts.py`（与 SK-04 的脚本测试放在一起，测试目录只有 packages / services）
+- 设计要点：
+  - `wait_healthy.py --profile P --timeout 300`：用 `docker compose config --format json` 取 profile 内服务，`ps -a --format json` 轮询；长期服务要 healthy（无 healthcheck 要 running），一次性服务（restart "no" 且无 healthcheck）要退出码 0；一次性服务非 0 或长期服务退出立即失败；超时打印未就绪服务最后 50 行日志，退出 1。
+  - `seed.py <svc>`：加载 `deploy/seed/<svc>/seed.py` 的 `main()`（同步或 async，返回非 0 整数视为失败），没有入口时提示并退出 1。
+  - `contract_test.py`：按工程规范 §9.2 比对 `<module>.main:create_app().openapi()` 与 `contracts/<svc>/openapi.yaml`（展开 `$ref` / `allOf`，兼容 Pydantic 的 anyOf）；契约 required 字段必须存在，双方都有的字段比较类型并递归对象与数组元素；`*.tools.json` 约定调用 `<module>.main:create_mcp()` 后用 `assert_tools_match` 比对。没有服务时输出"无服务"退出 0。
+  - `check_compose.py`：自建服务（有 build）必须非 root（compose `user` 或 Dockerfile 最后的 `USER`），长期服务必须有 healthcheck。
+- 验证：
+  - `make lint` ✅；`uv run mypy scripts`：7 个文件无问题（Makefile 的 mypy 不含 scripts，手动检查）
+  - `make test-fast`：110 passed（新增 12 个）
+  - `make contract-test`：`无服务：services/ 下还没有服务，跳过契约测试`，退出 0
+  - `uv run python scripts/check_compose.py`：`compose 检查通过 ✅`
+- 完成标准逐条：1 ✅（真实 compose 验证见 SK-13）2 ✅ 3 ✅ 4 ✅
+- 坑：契约信封里的 `data` 不在 required 中，只检查 required 会漏掉 data 内部的字段；改为"required 必须存在 + 双方都有的字段递归比较"（测试先失败暴露）。
+- 新增依赖 / 配置 / 表字段：无（脚本使用已有的 pyyaml）
+- 下一步：SK-13
+
+## 2026-12-11 · SK-13 infra 一键启动
+- 状态：完成（§8 第 5 条待 CR-01 验证）
+- 改动：`deploy/docker-compose.yml`（只改 infra 段：minio / minio-init 镜像、postgres 镜像标签）；`docs/02-工程规范.md` 版本表；`deploy/init/` 无需改动
+- 内容：
+  - MinIO：官方已停止发布社区版镜像（`minio/minio`、`minio/mc` 在 Docker Hub 上 `pull access denied`）。按用户决定换成仍在维护的社区 fork `pgsty/minio`（同一代码线、AGPLv3、镜像内含 mc，Dokploy 等项目也在迁移到它），固定标签 `RELEASE.2026-08-04T00-00-00Z`；minio-init 复用同一镜像的 mc（`mc mb -p` 幂等）。参考：pgsty/minio 镜像页 https://hub.docker.com/r/pgsty/minio 、项目说明 https://silo.pgsty.com/blog/post/minio-resurrect/
+  - PostgreSQL：浮动标签 `pgvector/pgvector:pg16` 现在给出 pgvector 1.0.0（实测 `extversion=1.0.0`），超出版本基线 0.8.x，升级主版本需 ADR；因此固定为 `pgvector/pgvector:0.8.7-pg16`（0.8.x 最新可用标签，0.8.8 起不存在）。
+- §8 清单验证（本机 dockerd，镜像已缓存）：
+  1. `make up PROFILE=infra`：用全新项目名（`COMPOSE_PROJECT_NAME=cr-sk13`，全新数据卷，init 脚本执行）6 秒全部就绪，`wait_healthy` 输出"就绪 4/4"✅；首次拉镜像的时间取决于网络，本次未计入。
+  2. `make down && make up PROFILE=infra` 后 PG 表数据与 MinIO 对象都还在 ✅（写入探针 → down → up → 读回 → 清理）
+  3. `docker compose -f deploy/docker-compose.yml config` 无报错（`--profile all` 也无报错）✅
+  4. `scripts/check_compose.py`：通过 ✅
+  5. 断开 Redis 后 `/readyz` 503：还没有检查 redis 的服务，写入待验证清单，CR-01 验证 ⏳
+- 其他验证：`make test`（真实 MinIO + PG + Redis）114 passed，覆盖率 97%；`adp_test` 库含 auth / contract_review / law_kb 三个 schema，pgvector 0.8.7。
+- 坑：
+  - 旧项目卷里已有 pgvector 1.0.0 创建的扩展，换回 0.8.7 镜像后不能直接复用；规则禁止删卷，因此验证使用新的项目名。**如果你的机器上已经用旧镜像起过 infra，需要你手动删 `contract-review_pg_data` 卷后重建**（AI 不执行删卷）。
+  - pgsty/minio 镜像内以 root 运行；check_compose 只要求自建镜像非 root，第三方 infra 镜像不在要求内。
+- 新增依赖 / 配置 / 表字段：无
+- 下一步：SK-14
+
+## 2026-12-11 · SK-14 CI
+- 状态：完成（实际运行待 PR 上的 Actions 结果确认）
+- 改动：`.github/workflows/ci.yml`
+- 内容：
+  - `checks`（PR 与 main 推送）：setup-uv → `uv sync --all-packages`（`UV_FROZEN=1`，lock 不一致即失败）→ `make lint` → `make test-fast` → `make contract-test` → `check_env_example.py`、`check_compose.py`、`docker compose --profile all config -q`。
+  - `integration`（仅 main 推送，依赖 checks）：`cp .env.example .env` → `make up PROFILE=infra` → `make test`，失败时输出 infra 日志，最后 `make down`。
+- 验证：
+  - `actionlint`（`uvx --from actionlint-py actionlint`）无问题
+  - 本地按相同步骤执行：lint ✅、test-fast 110 passed、contract-test "无服务" 退出 0、check_env_example ✅、check_compose ✅、compose config ✅；integration 步骤即 SK-13 中的 `make up PROFILE=infra` + `make test`（114 passed）
+- 完成标准逐条：PR 上跑 lint、test-fast、contract-test ✅ · main 额外起 infra 跑 make test ✅（GitHub 上的首次运行结果见 PR）
+- 新增依赖 / 配置 / 表字段：无
+- 下一步：阶段 0 验收（打 tag `v0.1-skeleton` 需要人确认后执行），之后进入阶段 1 CR-01
+
+## 2026-12-11 · M0.4 开 PR 前代码审核（SK-11～SK-14）
+- 范围：逐文件审读 `adp_eval_kit`、四个运维脚本、compose 改动与 CI 工作流。
+- 结论：未发现需要修改的正确性或安全问题。记录两处已知限制，暂不处理：评测 target 没有单样例超时（卡住的样例会拖住整个子集，CR 阶段若出现再加）；`contract_test` 按路径字面量比对，契约与实现的路径参数名必须一致。
+- 写代码过程中已由测试暴露并修复的问题见 SK-12（契约信封 data 字段漏检）。
