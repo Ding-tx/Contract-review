@@ -11,11 +11,14 @@ members = ["packages/*", "services/*"]
 dev = [
   "ruff", "mypy", "pytest", "pytest-asyncio", "pytest-cov", "httpx",
   "import-linter", "pre-commit", "pyyaml", "jsonschema",
+  "pydantic",  # mypy 的 pydantic.mypy 插件需要（见根 [tool.mypy] plugins）
 ]
 
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# ruff ≥0.15 默认也格式化 Markdown 中的代码块；文档里的代码是示意片段，不纳入 lint/format
+extend-exclude = ["*.md"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "N", "S", "ASYNC", "RUF"]
 [tool.ruff.lint.per-file-ignores]
@@ -33,6 +36,7 @@ disallow_untyped_defs = false
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 markers = ["integration: 需要 make up PROFILE=infra", "eval: 需要真实模型"]
 addopts = "--strict-markers"
 testpaths = ["packages", "services"]

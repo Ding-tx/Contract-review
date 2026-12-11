@@ -10,7 +10,7 @@
 > 仓库中已经存在：CLAUDE.md、AGENTS.md、Makefile、pyproject.toml、.env.example、.gitignore、.pre-commit-config.yaml、deploy/、contracts/、evals/、docs/。不要删除或重写它们，只按任务补充。
 
 ### M0.1 工具链
-- [ ] **SK-01 初始化 workspace 与 git**
+- [x] **SK-01 初始化 workspace 与 git**
   - 依赖：无
   - 文件范围：`uv.lock`（生成）、`scripts/__init__.py`
   - 参考：docs/02-工程规范.md §1
