@@ -131,7 +131,7 @@
   - 依赖：CR-02、CR-03
   - 文件范围：`SVC/src/contract_review/api/routes_contracts.py`、`SVC/src/contract_review/domain/models.py`、`SVC/src/contract_review/infra/repo_sqlalchemy.py`（对象存储直接用 adp_core.storage）
   - 完成标准：AC7 三种非法输入单测通过；同文件重复上传返回同一 contract_id；文件写入 MinIO 约定路径；审计日志写入
-- [ ] **CR-05 审查任务创建与 Celery 骨架**
+- [x] **CR-05 审查任务创建与 Celery 骨架**
   - 依赖：CR-04
   - 文件范围：`SVC/src/contract_review/api/routes_reviews.py`、`SVC/src/contract_review/workers/celery_app.py`、`SVC/src/contract_review/workers/tasks.py`、`SVC/src/contract_review/domain/review/workflow.py`（空节点）
   - 完成标准：创建任务 → worker 执行一个只有空节点的图 → 状态流转到 succeeded；状态查询接口返回 progress

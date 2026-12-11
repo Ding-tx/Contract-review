@@ -9,10 +9,10 @@ from adp_core.auth import UserRecord, decode_token
 from adp_core.fastapi import ReadinessCheck
 from adp_core.storage import InMemoryStorage, S3Storage
 from contract_review.api.deps import get_user_store
+from contract_review.infra.queue_celery import make_celery
 from contract_review.main import create_app, default_readiness_checks
 from contract_review.migrate import SERVICE_DIR, alembic_config
 from contract_review.settings import Settings
-from contract_review.workers.celery_app import make_celery
 from httpx import ASGITransport, AsyncClient
 
 MakeSettings = Callable[..., Settings]

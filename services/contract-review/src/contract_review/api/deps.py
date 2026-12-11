@@ -15,7 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from contract_review.domain.contracts import ContractService
 from contract_review.domain.models import Actor
-from contract_review.infra.repo_sqlalchemy import SqlAuditLog, SqlContractRepo
+from contract_review.domain.ports import TaskQueue
+from contract_review.domain.reviews import ReviewService
+from contract_review.infra.repo_sqlalchemy import SqlAuditLog, SqlContractRepo, SqlTaskRepo
 from contract_review.settings import Settings
 
 
@@ -27,6 +29,7 @@ class Container:
     engine: AsyncEngine
     session_factory: async_sessionmaker[AsyncSession]
     storage: Storage
+    queue: TaskQueue
 
 
 def get_container(request: Request) -> Container:
@@ -83,6 +86,20 @@ def get_contract_service(
 
 
 ContractServiceDep = Annotated[ContractService, Depends(get_contract_service)]
+
+
+def get_review_service(container: ContainerDep, session: SessionDep) -> ReviewService:
+    """审查任务用例。"""
+    return ReviewService(
+        SqlContractRepo(session),
+        SqlTaskRepo(session),
+        container.queue,
+        SqlAuditLog(session),
+        session,
+    )
+
+
+ReviewServiceDep = Annotated[ReviewService, Depends(get_review_service)]
 
 
 def actor_of(principal: Principal, request: Request) -> Actor:

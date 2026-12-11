@@ -19,6 +19,8 @@ IMPLEMENTED: set[tuple[str, str]] = {
     ("GET", "/healthz"),
     ("GET", "/readyz"),
     ("POST", "/api/v1/contracts"),  # CR-04
+    ("POST", "/api/v1/reviews"),  # CR-05
+    ("GET", "/api/v1/reviews/{task_id}"),  # CR-05
 }
 """已实现的接口（后续任务实现一个就加一个）。"""
 

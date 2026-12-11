@@ -1,33 +1,74 @@
 """审查任务：创建、状态、取消、意见列表、批注版下载。"""
 
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from adp_core.errors import NOT_IMPLEMENTED, AppError
-from adp_core.fastapi import Envelope
-from fastapi import APIRouter, Path, Query
+from adp_core.fastapi import Envelope, ErrorEnvelope, ok
+from fastapi import APIRouter, Path, Query, Request
 from fastapi.responses import Response
 
+from contract_review.api.deps import ReviewServiceDep, actor_of
 from contract_review.api.roles import StaffDep
-from contract_review.api.schemas import CreateReviewRequest, FindingOut, ReviewTaskOut, RiskLevel
+from contract_review.api.schemas import (
+    CreateReviewRequest,
+    FindingOut,
+    ReviewTaskOut,
+    RiskLevel,
+    TaskStats,
+)
+from contract_review.domain.models import ReviewTask
 
 router = APIRouter(prefix="/api/v1/reviews", tags=["reviews"])
 DOCX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 BINARY_SCHEMA = {"type": "string", "format": "binary"}
 
 
-@router.post("", response_model=Envelope[ReviewTaskOut], summary="创建审查任务（异步）")
-async def create_review(principal: StaffDep, body: CreateReviewRequest) -> Envelope[ReviewTaskOut]:
-    """创建审查任务（CR-05 实现）。"""
-    raise AppError(NOT_IMPLEMENTED)
+def task_out(task: ReviewTask) -> ReviewTaskOut:
+    """领域实体 → 响应。"""
+    stats = {k: v for k, v in task.stats.items() if k in TaskStats.model_fields}
+    return ReviewTaskOut(
+        id=str(task.id),
+        contract_id=str(task.contract_id),
+        status=task.status,
+        progress=task.progress,
+        stats=TaskStats(**stats),
+        error_code=task.error_code,
+        error_message=task.error_message,
+        created_at=task.created_at,
+        finished_at=task.finished_at,
+    )
+
+
+@router.post(
+    "",
+    response_model=Envelope[ReviewTaskOut],
+    summary="创建审查任务（异步）",
+    responses={404: {"model": ErrorEnvelope}},
+)
+async def create_review(
+    principal: StaffDep, request: Request, service: ReviewServiceDep, body: CreateReviewRequest
+) -> dict[str, Any]:
+    """创建 pending 任务并交给 worker 执行。"""
+    task = await service.create(
+        actor_of(principal, request),
+        body.contract_id,
+        checklist_version=body.checklist_version,
+        callback_url=str(body.callback_url) if body.callback_url else None,
+    )
+    return ok(task_out(task).model_dump(mode="json"))
 
 
 @router.get("/{task_id}", response_model=Envelope[ReviewTaskOut], summary="查询任务状态与结果")
 async def get_review(
-    principal: StaffDep, task_id: Annotated[UUID, Path()]
-) -> Envelope[ReviewTaskOut]:
-    """任务状态（CR-05 实现）。"""
-    raise AppError(NOT_IMPLEMENTED)
+    principal: StaffDep,
+    request: Request,
+    service: ReviewServiceDep,
+    task_id: Annotated[UUID, Path()],
+) -> dict[str, Any]:
+    """任务状态与进度。"""
+    task = await service.get(actor_of(principal, request), task_id)
+    return ok(task_out(task).model_dump(mode="json"))
 
 
 @router.post("/{task_id}/cancel", response_model=Envelope[ReviewTaskOut], summary="取消任务")

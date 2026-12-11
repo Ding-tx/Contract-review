@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID
 
-from contract_review.domain.models import AuditEvent, Contract, ReviewTask
+from contract_review.domain.models import AuditEvent, Contract, ReviewTask, TaskStatus
 
 
 class FileStore(Protocol):
@@ -51,6 +51,47 @@ class TaskRepo(Protocol):
 
     async def get(self, tenant_id: UUID, task_id: UUID) -> ReviewTask | None:
         """按 ID 查询（限定租户）。"""
+        ...
+
+    async def fail(self, task_id: UUID, error_code: int, error_message: str) -> None:
+        """把任务标为失败（如投递失败）。"""
+        ...
+
+
+class TaskStateStore(Protocol):
+    """worker 侧的任务状态读写（worker 只拿到 task_id，不限定租户）。每次调用自行提交。"""
+
+    async def load(self, task_id: UUID) -> ReviewTask | None:
+        """读取任务。"""
+        ...
+
+    async def mark_started(self, task_id: UUID, status: TaskStatus, progress: int) -> None:
+        """进入执行：写 started_at、状态与进度。"""
+        ...
+
+    async def set_progress(self, task_id: UUID, status: TaskStatus, progress: int) -> None:
+        """节点完成后更新状态与进度。"""
+        ...
+
+    async def mark_finished(
+        self,
+        task_id: UUID,
+        status: TaskStatus,
+        *,
+        progress: int | None = None,
+        stats: dict[str, Any] | None = None,
+        error_code: int | None = None,
+        error_message: str | None = None,
+    ) -> None:
+        """结束：写 finished_at 与结果；progress 为 None 时保留当前进度。"""
+        ...
+
+
+class TaskQueue(Protocol):
+    """异步执行审查任务（Celery 实现）。"""
+
+    def enqueue(self, task_id: UUID, trace_id: str) -> None:
+        """投递任务。"""
         ...
 
 

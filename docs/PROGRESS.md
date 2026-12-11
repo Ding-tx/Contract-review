@@ -1,11 +1,12 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 0 已验收（SK-01～SK-14 完成，main 上 CI 全绿，tag `v0.1-skeleton` 已打）；下一步进入阶段 1 / M1（用户要求暂停，等用户继续后再开始 CR-01）
-- 下一个任务：CR-01
+- 当前阶段 / 里程碑：阶段 1 / M1（服务骨架与上传）已完成：CR-01～CR-05 完成，M1 验收通过（上传合同 → MinIO 约定路径有文件 → 任务 pending → worker 执行空节点图 → succeeded）。开发分支 `claude/project-thread-e7iizg`，PR 待 review / 合并
+- 下一个任务：CR-06（M2 解析与结构化）
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
-  - 待验证：部署规范 §8 第 5 条"断开 Redis 后 /readyz 返回 503 并指明 redis"需要带 redis 就绪检查的服务，CR-01 创建 contract-review-api 后验证（见 SK-13 日志）
+  - 待验证：仓库 Dockerfile 原样构建（云端沙箱拉不到 ghcr.io 的 uv 镜像、也访问不了 deb.debian.org，本地只用临时 Dockerfile 验证过，见 CR-01）。合并后由 main 上 CI 或你的机器执行 `make up PROFILE=app` 确认
+  - 需要你手动改：已有 `.env` 的机器把 `ADP_SERVICE_NAME=` 这一行的行尾注释删掉（见 CR-01"坑"），否则日志里的服务名会变成注释文字
 - 评测最新结果：未建立
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 purchase=2025.06
 
@@ -386,3 +387,22 @@
   - 已知限制（未改，部署时处理）：Starlette 会先把整个上传落到临时文件再交给路由，超大请求应由前端 nginx 的 `client_max_body_size` 拦截（CR-25 / 部署文档）；审计 IP 取直连地址，放在反向代理之后需要 uvicorn `--proxy-headers` 并限定可信代理，交付文档（CR-26）写明。
 - 新增依赖 / 配置 / 表字段：无
 - 下一步：CR-05
+
+## 2026-12-11 · CR-05 审查任务创建与 Celery 骨架
+- 状态：完成（M1 里程碑结束）
+- 改动：`api/routes_reviews.py`（POST 创建、GET 状态）、`api/deps.py`、`domain/reviews.py`（ReviewService）、`domain/review/{workflow.py,runner.py}`、`domain/ports.py`（TaskRepo.fail、TaskStateStore、TaskQueue）、`infra/queue_celery.py`（Celery 工厂 + 投递）、`infra/repo_sqlalchemy.py`（SqlTaskRepo、SqlTaskStateStore）、`workers/{celery_app.py,tasks.py}`、`main.py`（注入 queue）；测试 `tests/unit/test_review_workflow.py`、`tests/integration/test_review_integration.py`
+- 设计要点：
+  - 状态图按技术设计 §3 的节点与边组装（select_for_agent 后按 agent_queue 条件分支），全部为空节点；`build_review_graph(nodes)` 可逐个替换节点实现，供 CR-06 起使用。
+  - `NODE_PROGRESS` 定义每个节点完成后的状态与进度（parse / structure → parsing，classify…aggregate → reviewing，export → exporting，结束 → succeeded 100）。`ReviewRunner` 用 `astream(stream_mode="updates")` 在节点边界写进度，每次短事务立即提交，轮询能实时看到。
+  - 创建任务：合同不存在或属于其他租户 → 404；先提交再投递（worker 一定查得到）；投递失败把任务标 failed 并返回 500，不会留下永远 pending 的任务；trace_id 随任务传给 worker。
+  - 执行失败：AppError 保留错误码与提示，其他异常统一 10000"审查执行失败"，不把异常内容（可能含合同文本）写入任务。已结束的任务再次投递直接跳过（`acks_late` 重投时幂等）。
+  - Celery 工厂放在 `infra/queue_celery.py`，API 只按任务名 `send_task`，不导入 worker 代码；worker 入口仍是 `workers/celery_app.py`。
+- 验证：
+  - `make lint` ✅（import-linter：domain 引入 langgraph 后"domain 不依赖框架与外部 IO"仍 KEPT）；`make test-fast`：187 passed；`make contract-test` ✅
+  - 集成：`test_create_run_and_poll_review`（真实 PG + MinIO）上传 → 创建任务 pending、投递带 trace_id → 执行 → 再次执行幂等 → GET 返回 succeeded / 100 / finished_at ✅
+  - compose 端到端（本地镜像，真实 Celery worker）：admin 登录 → 上传 docx（page_count 4、stance party_a）→ 创建任务返回 pending → 3 秒后查询 succeeded、progress 100、duration_ms 82；`mc ls` 看到 `{tenant}/contracts/{id}/original.docx`；worker 日志有 review_started / review_succeeded ✅
+  - 里程碑结束 `make test`（infra + 真实 MinIO）：195 passed，覆盖率 TOTAL 97%
+- 完成标准逐条：创建任务 → worker 执行只有空节点的图 → 状态流转到 succeeded ✅ · 状态查询接口返回 progress ✅
+- M1 验收：能上传合同并在 MinIO 看到文件 ✅，任务进入 pending ✅（并由 worker 跑完）
+- 新增依赖 / 配置 / 表字段：contract-review 新增 `langgraph>=1.2,<1.3`（规范指定 workflow 框架，锁定 1.2.25）；无新配置与表字段
+- 下一步：CR-06

@@ -23,6 +23,8 @@ from contract_review.api import (
     routes_reviews,
 )
 from contract_review.api.deps import Container, get_user_store
+from contract_review.domain.ports import TaskQueue
+from contract_review.infra.queue_celery import CeleryTaskQueue, make_celery
 from contract_review.settings import Settings
 
 VERSION = "0.1.0"
@@ -54,6 +56,7 @@ def create_app(
     engine: AsyncEngine | None = None,
     storage: Storage | None = None,
     readiness_checks: Sequence[ReadinessCheck] | None = None,
+    queue: TaskQueue | None = None,
 ) -> FastAPI:
     """创建 API 应用；参数供测试注入，生产全部取默认值（不在创建时连接任何依赖）。"""
     settings = settings or Settings()
@@ -83,6 +86,7 @@ def create_app(
         engine=engine,
         session_factory=create_session_factory(engine),
         storage=storage,
+        queue=queue or CeleryTaskQueue(make_celery(settings)),
     )
     install_auth(app, settings, get_user_store)
     for module in (routes_contracts, routes_reviews, routes_feedback, routes_checklists):
