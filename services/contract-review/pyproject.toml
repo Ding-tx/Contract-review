@@ -1,0 +1,24 @@
+[project]
+name = "contract-review"
+version = "0.1.0"
+description = "合同初审助手：API + Celery worker"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "adp-core",
+    "adp-llm",
+    "adp-mcp-kit",
+    "alembic>=1.20.1",
+    "celery[redis]>=5,<6",
+]
+
+[tool.uv.sources]
+adp-core = { workspace = true }
+adp-llm = { workspace = true }
+adp-mcp-kit = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/contract_review"]

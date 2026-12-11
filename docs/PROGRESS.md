@@ -16,6 +16,7 @@
 | 2026-12-10 | findings 金标准审核 | 人工并行审核，不阻塞开发；未审核数据单独分组报告 |
 | 2026-12-11 | MinIO 镜像来源（SK-13） | 用户决定"换一个仍在维护的 MinIO 镜像源"；AI 选定社区维护的 fork `pgsty/minio`，固定标签 `RELEASE.2026-08-04T00-00-00Z`，minio-init 复用该镜像内的 mc（AI 代为记录） |
 | 2026-12-11 | 未知异常 / readyz 失败的错误码（SK-06） | 采纳 10000 服务内部错误，补入工程规范 §6（用户在项目 thread 的决策卡上选择，AI 代为记录） |
+| 2026-12-11 | mcp-law-search 工具实现前的契约测试（CR-01） | 注册与契约签名一致的占位工具，调用返回 10010，契约测试保持严格；CR-15 替换为真实实现（用户在决策卡上选择，AI 代为记录） |
 
 ---
 ## 日志（追加，最新在下；格式见 docs/04-AI长程协作规程.md §9）
@@ -310,3 +311,25 @@
 - 用户在 GitHub 网页通过 New release 创建 release「阶段 0 仓库骨架」和 tag `v0.1-skeleton`，目标 main。
 - 验证：`gh api repos/Ding-tx/Contract-review/git/refs/tags/v0.1-skeleton` 指向提交 b61288b（PR #6 合并提交）。它比 eb0d13b 只多了 PR #6 的 PROGRESS 文档改动，代码与通过 main CI 的 eb0d13b 相同。阶段 0 验收全部完成。
 - 下一步：用户要求暂停；用户继续后开始阶段 1 CR-01
+
+## 2026-12-11 · CR-01 创建服务与 compose 条目
+- 状态：完成
+- 改动：`services/contract-review/`（pyproject、settings.py、main.py、migrate.py、api/deps.py、infra/orm.py、workers/celery_app.py、alembic.ini、migrations/ 含 0001 auth.users、tests）；`services/mcp-law-search/`（pyproject、settings.py、main.py、migrate.py 空操作、tools.py 占位工具、tests）；范围外：`packages/core/src/adp_core/redis.py`（Redis 就绪检查，共享能力放 packages）、根 `pyproject.toml`（mypy_path、import-linter、celery 的 mypy 覆盖、测试允许 S107）、`deploy/Dockerfile.python`（加 `COPY contracts`，mcp-law-search 启动时要读工具契约）、新增 `.dockerignore`（构建上下文排除 .venv 等）、`.env.example`（见"坑"）、`scripts/` 未改
+- 设计要点：
+  - `create_app(settings=None, *, engine=None, storage=None, readiness_checks=None)`：创建时不连任何依赖；资源放 `app.state.container`，`api/deps.py` 提供 `SessionDep`、`StorageDep`、`SettingsDep`。`/readyz` 检查 postgres、redis、minio。
+  - 迁移：Alembic 异步 env，版本表放 `contract_review` schema；0001 用 adp_core 的 `create_auth_tables` 建 `auth.users`（这样 CR-01 的 bootstrap 登录可用，CR-02 再加业务表）。`python -m contract_review.migrate` = upgrade head + `ensure_bootstrap_admin`。
+  - Celery：broker 为 Redis，不配 result backend（任务状态以 PG 为准），`acks_late`、`prefetch=1`，日志改用 adp_core JSON 日志。
+  - mcp-law-search：`/mcp` 以 strict=False 启动，按用户决定注册 4 个与契约签名一致的占位工具，调用返回 10010（见人工决定 2026-12-11）。
+- 验证：
+  - `make lint` ✅（import-linter 4 个契约全部 KEPT，含新启用的"共享包不依赖服务""服务之间互不 import""domain 不依赖框架"）
+  - `make test-fast`：123 passed（新增 13 个）
+  - 集成：`test_upgrade_bootstrap_login_downgrade`（adp_test 库 upgrade → bootstrap 幂等 → 真实登录 200 → downgrade base 后 auth.users 消失）passed
+  - compose（本地 dockerd，`CR_MINERU_MODE=mock`）：`up --profile app` 后 `wait_healthy` 输出"就绪 9/9 ✅"（api、worker、mcp-law-search、两个 migrate、infra）；`/readyz` 返回 postgres / redis / minio 均 ok；admin 登录 200 拿到 JWT；mcp-law-search `/readyz` 200，`/mcp` 无 token 401
+  - 部署规范 §8 第 5 条：停掉 redis 后 `/readyz` 返回 503 + `failed: ["redis"]`，重启 redis 后恢复 200 ✅（关闭 SK-13 留下的待验证项）
+- 完成标准逐条：1 ✅ 2 ✅ 3 ✅ 4 ✅
+- 坑：
+  - `.env.example` 中 `ADP_SERVICE_NAME=        # 注释`：docker compose 的 env_file 对空值不剥离行尾注释，容器内服务名变成了注释文字（compose 日志里 `"service": "# 留空则使用服务目录名"`）。把注释移到上一行。**已有 .env 的机器需要同样修改这一行。**
+  - 云端沙箱无法访问 ghcr.io 的镜像下载域名和 deb.debian.org，仓库的 Dockerfile 无法原样构建。本地验证时用 /tmp 下的临时 Dockerfile（加代理 CA、用 PyPI 的 uv 代替 ghcr 镜像、用 Python 写的 curl 替身做健康检查）构建镜像，再用临时 compose override 指定镜像起服务；仓库文件不受影响。正式 Dockerfile 的构建由 CI / 你的机器验证。
+  - 服务 tests 目录不放 `__init__.py`（两个服务都有 tests 包时 mypy 报重名），测试公共对象通过 conftest fixture 提供。
+- 新增依赖 / 配置 / 表字段：adp-core 新增 `redis`（Redis 就绪检查，Celery broker 也需要）；contract-review 新增 `celery[redis]`（规范指定异步任务）、`alembic`（规范指定迁移）；表 `auth.users`（规范 §7 已定义）；无新环境变量
+- 下一步：CR-02

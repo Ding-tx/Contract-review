@@ -25,7 +25,7 @@ select = ["E", "F", "W", "I", "B", "UP", "N", "S", "ASYNC", "RUF"]
 # 中文注释与 docstring 常用全角标点，不视为易混淆字符（RUF001/002/003）
 allowed-confusables = ["：", "（", "）", "，", "；"]
 [tool.ruff.lint.per-file-ignores]
-"**/tests/**" = ["S101", "S105", "S106"]  # 测试中允许 assert 与假口令
+"**/tests/**" = ["S101", "S105", "S106", "S107"]  # 测试中允许 assert 与假口令
 "scripts/**" = ["S603", "S607"]
 
 [tool.mypy]
@@ -38,10 +38,15 @@ exclude = ["migrations/"]
 explicit_package_bases = true
 mypy_path = [
   "packages/core/src", "packages/llm/src", "packages/mcp_kit/src", "packages/eval_kit/src",
+  "services/contract-review/src", "services/mcp-law-search/src",
 ]
 [[tool.mypy.overrides]]
 module = ["tests.*", "*.tests.*"]
 disallow_untyped_defs = false
+[[tool.mypy.overrides]]
+# celery 不带类型标注（无 py.typed，也没有维护中的 stubs）
+module = ["celery", "celery.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -56,7 +61,9 @@ testpaths = ["packages", "services"]
 # ----   1) 阶段 0（SK-02）后：下面"已启用"部分生效（只含共享包）。
 # ----   2) 每创建一个服务（或 adp_agent_runtime），在该任务中把它加入 root_packages，并取消注释下面对应的契约。
 [tool.importlinter]
-root_packages = ["adp_core", "adp_llm", "adp_mcp_kit", "adp_eval_kit"]
+root_packages = [
+  "adp_core", "adp_llm", "adp_mcp_kit", "adp_eval_kit", "contract_review", "mcp_law_search",
+]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
@@ -64,20 +71,20 @@ name = "共享包分层：core 最底层"
 type = "layers"
 layers = ["adp_eval_kit", "adp_llm | adp_mcp_kit", "adp_core"]
 
-# ===== 待启用（创建服务后取消注释，并把模块加入 root_packages）=====
-# [[tool.importlinter.contracts]]
-# name = "共享包不依赖服务"
-# type = "forbidden"
-# source_modules = ["adp_core", "adp_llm", "adp_mcp_kit", "adp_eval_kit"]
-# forbidden_modules = ["contract_review", "mcp_law_search"]
-#
-# [[tool.importlinter.contracts]]
-# name = "服务之间互不 import"
-# type = "independence"
-# modules = ["contract_review", "mcp_law_search"]
-#
-# [[tool.importlinter.contracts]]
-# name = "domain 不依赖框架与外部 IO"
-# type = "forbidden"
-# source_modules = ["contract_review.domain"]
-# forbidden_modules = ["fastapi", "sqlalchemy", "httpx", "celery", "openai"]
+# ===== 服务契约（CR-01 启用）=====
+[[tool.importlinter.contracts]]
+name = "共享包不依赖服务"
+type = "forbidden"
+source_modules = ["adp_core", "adp_llm", "adp_mcp_kit", "adp_eval_kit"]
+forbidden_modules = ["contract_review", "mcp_law_search"]
+
+[[tool.importlinter.contracts]]
+name = "服务之间互不 import"
+type = "independence"
+modules = ["contract_review", "mcp_law_search"]
+
+[[tool.importlinter.contracts]]
+name = "domain 不依赖框架与外部 IO"
+type = "forbidden"
+source_modules = ["contract_review.domain"]
+forbidden_modules = ["fastapi", "sqlalchemy", "httpx", "celery", "openai"]

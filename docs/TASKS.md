@@ -108,7 +108,7 @@
 > 阶段验收：同文件头"总验收"。
 
 ### M1 服务骨架与上传（验收：能上传合同并在 MinIO 看到文件，任务进入 pending）
-- [ ] **CR-01 创建服务与 compose 条目**
+- [x] **CR-01 创建服务与 compose 条目**
   - 依赖：无
   - 文件范围：`services/contract-review/`（pyproject、src 骨架、main.py、settings.py、migrate.py、workers/celery_app.py）；`services/mcp-law-search/` 最小骨架（main.py 提供 /healthz、/readyz，/mcp 以 strict=False 启动、暂不注册工具，migrate.py 暂为空操作），保证 compose 的 app profile 能整体启动
   - 参考：docs/02-工程规范.md §3、docs/01-架构总览.md §4、`deploy/docker-compose.yml` 中已写好的 contract-review-* 服务
