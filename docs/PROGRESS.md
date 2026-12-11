@@ -363,3 +363,26 @@
 - 发现：PRD 中外部系统用服务 token 调用 API，但还没有对应配置；追加任务 CR-901（不影响 M1）。
 - 新增依赖 / 配置 / 表字段：contract-review 新增 `python-multipart`（FastAPI 解析 multipart 上传的必需依赖）
 - 下一步：CR-04
+
+## 2026-12-11 · CR-04 合同上传接口
+- 状态：完成（含开 PR 前自审，见下）
+- 改动：`api/routes_contracts.py`（POST 上传）、`api/deps.py`（装配 `ContractService`、JWT → Actor）、`domain/{models.py,ports.py,files.py,contracts.py}`、`infra/repo_sqlalchemy.py`、`errors.py`（注册 3xxxx 错误码）；测试 `tests/unit/{test_upload_files.py,test_contract_upload.py}`、`tests/integration/test_upload_integration.py`
+- 设计要点：
+  - 流程：校验 → sha256 → 同租户已存在则直接返回（同一 contract_id）→ 写 MinIO `{tenant}/contracts/{id}/original.{ext}` → 入库 → 写审计（与合同同一事务提交）。
+  - 校验（`domain/files.py`，只看结构不读正文）：扩展名不是 docx / pdf、docx 中没有 `word/document.xml`、pdf 没有 `%PDF-` 头 → 30001；超过 `CR_MAX_FILE_MB` → 30005（413）；docx 为 OLE 加密容器、pdf 含 `/Encrypt`、zip 损坏、pdf 缺 `%%EOF`、空文件 → 30002（422）；能读到页数且超过 `CR_MAX_PAGES` → 30004。页数读不到（pdf 页对象在压缩对象流里）时不拦截，准确页数留给解析阶段。
+  - 并发上传同一文件：唯一索引冲突时回滚、删除本次写入的对象并返回先入库的合同；入库失败同样删除对象，不留孤儿文件。
+  - 审计：`upload_contract` / `upload_contract_reused`，记录 user_id、target_id、IP；日志只记 contract_id、类型、大小、页数，不记标题与文件名。
+  - 后续任务要用到的 `SqlTaskRepo` 一并放在 `repo_sqlalchemy.py`（CR-05 使用）。
+- 验证：
+  - `make lint` ✅；`make test-fast`：178 passed（新增 27 个）；`make contract-test` ✅
+  - AC7（单测）：`test_upload_endpoint_ac7_errors` 三种非法输入经接口返回 xlsx → 400 / 30001、超大 pdf → 413 / 30005、加密 docx → 422 / 30002，且存储中没有残留对象；`test_upload_files.py` 另覆盖改扩展名、损坏、截断、空文件、超页数
+  - 集成（真实 PG + MinIO）：`test_upload_writes_minio_db_and_audit` 同一文件上传两次返回同一 id；MinIO 约定路径读回内容一致；contracts 行的 file_key / page_count / uploaded_by 正确；audit_logs 依次为 upload_contract、upload_contract_reused ✅
+- 完成标准逐条：AC7 三种非法输入单测 ✅ · 重复上传返回同一 contract_id ✅ · 写入 MinIO 约定路径 ✅ · 审计日志写入 ✅
+- 说明：PRD AC7 写"返回明确错误码（30001）"，评测与验收 UC6 写"30001 / 413 / 30002"，技术设计 §10 把超大小定为 30005（HTTP 413）、加密定为 30002。按技术设计实现（与 UC6 一致）。
+- 自审（认证、数据处理）：
+  - 租户隔离：repo 的所有查询都带 tenant_id；对象键以 tenant_id 开头。
+  - 同租户内重复上传会返回已有合同，即同租户用户可以得知某文件已被上传过；这是数据模型"同租户重复上传复用"的设计，不跨租户。
+  - zip 炸弹：只读 namelist 和不超过 1MB 的 `docProps/app.xml`，不解压正文。
+  - 已知限制（未改，部署时处理）：Starlette 会先把整个上传落到临时文件再交给路由，超大请求应由前端 nginx 的 `client_max_body_size` 拦截（CR-25 / 部署文档）；审计 IP 取直连地址，放在反向代理之后需要 uvicorn `--proxy-headers` 并限定可信代理，交付文档（CR-26）写明。
+- 新增依赖 / 配置 / 表字段：无
+- 下一步：CR-05

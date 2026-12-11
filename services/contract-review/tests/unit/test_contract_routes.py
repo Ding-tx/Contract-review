@@ -18,6 +18,7 @@ IMPLEMENTED: set[tuple[str, str]] = {
     ("POST", "/api/v1/auth/login"),
     ("GET", "/healthz"),
     ("GET", "/readyz"),
+    ("POST", "/api/v1/contracts"),  # CR-04
 }
 """已实现的接口（后续任务实现一个就加一个）。"""
 
@@ -104,3 +105,9 @@ def test_invalid_uuid_path_is_400(app_client: tuple[TestClient, Settings]) -> No
     )
     assert resp.status_code == 400
     assert resp.json()["code"] == 10001
+
+
+def test_upload_requires_login(app_client: tuple[TestClient, Settings]) -> None:
+    client, _ = app_client
+    resp = _request(client, "POST", "/api/v1/contracts", None)
+    assert resp.status_code == 401

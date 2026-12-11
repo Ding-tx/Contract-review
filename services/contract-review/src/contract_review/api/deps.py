@@ -2,15 +2,20 @@
 
 # 不使用 from __future__ import annotations：FastAPI 需要在运行时解析 Depends 注解。
 
+import ipaddress
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from typing import Annotated
+from uuid import UUID
 
-from adp_core.auth import SqlUserStore
+from adp_core.auth import Principal, SqlUserStore
 from adp_core.storage import Storage
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from contract_review.domain.contracts import ContractService
+from contract_review.domain.models import Actor
+from contract_review.infra.repo_sqlalchemy import SqlAuditLog, SqlContractRepo
 from contract_review.settings import Settings
 
 
@@ -61,3 +66,30 @@ StorageDep = Annotated[Storage, Depends(get_storage)]
 def get_user_store(session: SessionDep) -> SqlUserStore:
     """登录用的用户查询（auth.users）。"""
     return SqlUserStore(session)
+
+
+def get_contract_service(
+    session: SessionDep, storage: StorageDep, settings: SettingsDep
+) -> ContractService:
+    """合同用例（SQLAlchemy repo + 对象存储）。"""
+    return ContractService(
+        SqlContractRepo(session),
+        storage,
+        SqlAuditLog(session),
+        session,
+        max_bytes=settings.max_file_mb * (1 << 20),
+        max_pages=settings.max_pages,
+    )
+
+
+ContractServiceDep = Annotated[ContractService, Depends(get_contract_service)]
+
+
+def actor_of(principal: Principal, request: Request) -> Actor:
+    """JWT 调用方 → 领域 Actor；IP 不合法（如测试客户端）时记为空。"""
+    host = request.client.host if request.client else None
+    try:
+        ip = str(ipaddress.ip_address(host)) if host else None
+    except ValueError:
+        ip = None
+    return Actor(user_id=UUID(principal.sub), tenant_id=UUID(principal.tenant_id), ip=ip)

@@ -15,6 +15,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from contract_review import __doc__ as _doc
+from contract_review import errors as _errors  # noqa: F401  注册 3xxxx 错误码
 from contract_review.api import (
     routes_checklists,
     routes_contracts,

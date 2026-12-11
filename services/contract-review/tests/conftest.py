@@ -74,3 +74,40 @@ def make_user() -> Callable[..., UserRecord]:
 def memory_user_store() -> type[MemoryUserStore]:
     """内存用户查询实现。"""
     return MemoryUserStore
+
+
+def _docx_bytes(pages: int | None = 3, with_document: bool = True) -> bytes:
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("[Content_Types].xml", "<Types/>")
+        if with_document:
+            zf.writestr("word/document.xml", "<w:document/>")
+        if pages is not None:
+            zf.writestr(
+                "docProps/app.xml",
+                f"<Properties><Pages>{pages}</Pages></Properties>",
+            )
+    return buf.getvalue()
+
+
+def _pdf_bytes(pages: int = 2, encrypted: bool = False) -> bytes:
+    objs = b"".join(b"%d 0 obj << /Type /Page >> endobj\n" % (i + 3) for i in range(pages))
+    enc = b"/Encrypt 9 0 R " if encrypted else b""
+    head = b"%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n"
+    pages_obj = b"2 0 obj << /Type /Pages /Count " + str(pages).encode() + b" >> endobj\n"
+    return head + pages_obj + objs + b"trailer << " + enc + b"/Root 1 0 R >>\n%%EOF\n"
+
+
+@pytest.fixture
+def docx_bytes() -> Callable[..., bytes]:
+    """构造最小 docx（zip + word/document.xml + docProps/app.xml）。"""
+    return _docx_bytes
+
+
+@pytest.fixture
+def pdf_bytes() -> Callable[..., bytes]:
+    """构造最小 pdf。"""
+    return _pdf_bytes

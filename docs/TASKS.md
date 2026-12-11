@@ -127,7 +127,7 @@
   - 文件范围：`SVC/src/contract_review/api/`（路由占位与 schemas.py）
   - 参考：`contracts/contract-review/openapi.yaml`、docs/02-工程规范.md §9.2
   - 完成标准：契约中所有路由已注册，未实现的返回 501 + code 10010；`make contract-test` 通过
-- [ ] **CR-04 合同上传接口**
+- [x] **CR-04 合同上传接口**
   - 依赖：CR-02、CR-03
   - 文件范围：`SVC/src/contract_review/api/routes_contracts.py`、`SVC/src/contract_review/domain/models.py`、`SVC/src/contract_review/infra/repo_sqlalchemy.py`（对象存储直接用 adp_core.storage）
   - 完成标准：AC7 三种非法输入单测通过；同文件重复上传返回同一 contract_id；文件写入 MinIO 约定路径；审计日志写入
