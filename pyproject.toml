@@ -12,6 +12,7 @@ dev = [
   "ruff", "mypy", "pytest", "pytest-asyncio", "pytest-cov", "httpx",
   "import-linter", "pre-commit", "pyyaml", "jsonschema",
   "pydantic",  # mypy 的 pydantic.mypy 插件需要（见根 [tool.mypy] plugins）
+  "types-PyYAML",  # mypy strict 需要 yaml 的类型存根
 ]
 
 [tool.ruff]

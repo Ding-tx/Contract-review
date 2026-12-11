@@ -3,7 +3,18 @@ name = "adp-llm"
 version = "0.1.0"
 description = "模型网关：逻辑模型名、FakeLLM、Prompt 管理"
 requires-python = ">=3.12,<3.13"
-dependencies = ["adp-core"]
+dependencies = [
+    "adp-core",
+    "httpx>=0.29.0",
+    "jinja2>=3.1.6",
+    "openai>=3.66.0",
+    "pyyaml>=6.0.4",
+]
+
+[project.optional-dependencies]
+langfuse = [
+    "langfuse>=3,<4",
+]
 
 [tool.uv.sources]
 adp-core = { workspace = true }

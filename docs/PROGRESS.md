@@ -164,3 +164,23 @@
 - 审过未改：JWT 固定 HS256 且强制 exp / sub / tenant_id / role；服务 token 常量时间比较、空列表全部拒绝；脱敏递归嵌套结构；500 响应不含异常信息；readyz 失败原因只写异常类型。
 - 验证：`make lint` ✅；`make test-fast` 52 passed；auth / DB 集成测试 3 passed
 - 新增依赖 / 配置 / 表字段：无
+
+## 2026-12-11 · SK-09 模型网关与 FakeLLM
+- 状态：完成
+- 改动：`packages/llm/src/adp_llm/{gateway.py,fake.py,prompts.py,tokens.py,__init__.py}`；测试 `packages/llm/tests/unit/{test_gateway.py,test_fake.py,test_prompts.py}`、fixture `packages/llm/tests/fixtures/llm/demo.yaml`；`packages/llm/pyproject.toml`、`uv.lock`；范围外：`adp_core/settings.py` 新增 `env_value(name)`，`adp_core/auth/deps.py` 改用它（原因见设计要点）；根 `pyproject.toml` dev 组加 `types-PyYAML`；`docs/02-工程规范.md` 版本表
+- 设计要点：
+  - `Gateway(settings, backend=None)`：`chat(model, messages, tools=None, response_model=None)`、`embed(texts)`、`rerank(query, docs)`。逻辑名经 `ADP_LLM_ENDPOINTS` 映射；`asyncio.Semaphore(ADP_LLM_MAX_CONCURRENCY)` 限并发；`asyncio.wait_for(ADP_LLM_TIMEOUT_S)` 超时抛 20001；结构化输出用 `response_format=json_schema`，Pydantic 校验失败把错误回喂重试 1 次，仍失败抛 20002；按逻辑名累计 token（`gw.usage`）；日志只记模型名、耗时、token，不记内容。
+  - 协议实现抽象为 `LLMBackend`：`OpenAIBackend`（openai SDK 调 chat / embeddings；rerank 用 httpx 调 vLLM / Jina 风格 `POST {base_url}/rerank`；超时→20001、上下文超长→20003、其他→20004、工具参数非法 JSON→20002）和 `FakeLLM`。FakeLLM 走同一个 Gateway，所以超时、重试、并发逻辑都能用 FakeLLM 单测。
+  - FakeLLM 实现 §9.1 fixture（model / contains 匹配最后一条 user 消息，content 或 tool_calls，未命中抛 `FakeLLMNoMatchError`），记录 `fake.calls`；另提供确定性伪向量和字符覆盖率 rerank。
+  - `PromptRegistry(package).render(name, version="v1", **vars)`：读 `<package>/prompts/<name>.<version>.jinja2`，StrictUndefined，去掉文件头注释行的换行；`versions(name)` 按数字排序。
+  - Langfuse：只有 `LANGFUSE_ENABLED=true` 时才 `importlib.import_module("langfuse")`；上报失败只告警。langfuse 作为 adp-llm 的可选 extra（`adp-llm[langfuse]`），需要上报的服务在自己的依赖里声明该 extra。
+  - `api_key_env` 指向的变量要在运行时按名字读取，为遵守"配置只经 Settings 读取"，在 adp_core 增加 `env_value(name)`（内部用 pydantic-settings），服务 token 也改用它，去掉 auth 里的重复实现。
+- 验证：
+  - `make lint` ✅（mypy 40 个文件无问题）
+  - `make test-fast`：74 passed（adp_llm 新增 21 个）
+- 完成标准逐条：1 ✅ 2 ✅（`test_logical_name_mapped_to_endpoint`、`test_timeout_raises_20001`、`test_structured_output_retries_once_with_error_feedback`、`test_structured_output_fails_twice_raises_20002`、`test_concurrency_limited`）3 ✅ 4 ✅ 5 ✅（`test_langfuse_not_imported_when_disabled`、`test_langfuse_reports_when_enabled`）
+- 坑：
+  - openai SDK 3.x 底层已换成 httpx2，`AsyncOpenAI(http_client=...)` 要求 httpx2 客户端；测试注入 MockTransport 时 chat / embed 用 httpx2，rerank 用 httpx。
+  - `api_key_env` 指向的变量为空时 openai SDK 直接报"Missing credentials"，被映射成 20004（测试暴露）；改为空时用占位 key `EMPTY`（vLLM 默认不校验）。
+- 新增依赖 / 配置 / 表字段：adp-llm 新增 `openai`（OpenAI 兼容协议，ADR-0002）、`httpx`（rerank）、`jinja2`（Prompt 模板，规范指定）、`pyyaml`（FakeLLM fixture），可选 extra `langfuse>=3,<4`；dev 组新增 `types-PyYAML`（mypy 存根）
+- 下一步：SK-10

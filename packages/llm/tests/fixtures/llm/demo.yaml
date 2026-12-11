@@ -1,0 +1,10 @@
+- match:
+    model: chat-main
+    contains: ["违约责任对等性"]
+  response:
+    content: {"item_id": "PUR-007", "verdict": "risk", "risk_level": "high"}
+- match: {contains: ["search_law"]}
+  response:
+    tool_calls: [{name: "search_law", arguments: {query: "违约金过高"}}]
+- match: {model: chat-fast}
+  response: {content: "采购合同"}
