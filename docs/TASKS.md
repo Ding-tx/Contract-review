@@ -32,7 +32,7 @@
   - 完成标准：锁定版本列与 `uv.lock` 一致
 
 ### M0.2 adp_core
-- [ ] **SK-04 Settings**
+- [x] **SK-04 Settings**
   - 文件范围：`packages/core/src/adp_core/settings.py`、`scripts/check_env_example.py`、`scripts/check_env.py`
   - 参考：docs/02-工程规范.md §4、docs/03-部署规范.md §6
   - 完成标准：

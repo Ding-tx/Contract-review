@@ -3,7 +3,10 @@ name = "adp-core"
 version = "0.1.0"
 description = "共享底座：配置、日志、错误码、DB、存储、认证"
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = [
+    "pydantic-settings>=2.16.4",
+    "python-dotenv>=1.2.4",
+]
 
 [build-system]
 requires = ["hatchling"]

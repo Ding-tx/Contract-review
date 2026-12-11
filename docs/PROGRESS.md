@@ -62,3 +62,20 @@
 - 坑：mypy 已到 2.x 主版本线，表中版本线写的是"最新稳定版"，不涉及 ADR
 - 新增依赖 / 配置 / 表字段：无
 - 下一步：SK-04
+
+## 2026-12-11 · SK-04 Settings
+- 状态：完成
+- 改动：`packages/core/src/adp_core/settings.py`、`scripts/check_env_example.py`、`scripts/check_env.py`；测试 `packages/core/tests/unit/{test_settings.py,test_env_scripts.py}`；`packages/core/pyproject.toml`、`uv.lock`；`docs/02-工程规范.md` §2 版本表
+- 设计要点：
+  - `BaseServiceSettings` 公共字段与 `.env.example` 一一对应（`ENV`、`ADP_*`、`LANGFUSE_*`），每个字段都显式声明环境变量名（validation_alias），所以子类 `env_prefix="CR_"` 只作用于子类新增字段（单测 `test_subclass_prefix_only_affects_own_fields`）。
+  - 密钥类字段用 `SecretStr`；`ADP_LLM_ENDPOINTS` 解析为 `dict[str, LLMEndpoint]`。
+  - 检查逻辑放在 `adp_core.settings`（`missing_from_env_example`、`insecure_prod_values`、`read_env_file`），脚本只是 CLI 薄壳；`check_env_example.py` 会导入 `services/*/src/*/settings.py` 以发现服务 Settings。
+  - `check_env.py` 与 docker compose 一致：同名 shell 环境变量优先于 `.env`；占位判断为"值中包含 change-me"（连接串里的密码也会被拦截）。
+- 验证：
+  - `make lint` ✅（mypy 11 个文件无问题，lint-imports KEPT）
+  - `make test-fast`：17 passed
+  - `uv run python scripts/check_env_example.py`：`.env.example 覆盖全部 Settings 字段 ✅`
+- 完成标准逐条：1 ✅ 2 ✅（`test_missing_from_env_example_reports_subclass_field`、`test_check_env_example_detects_missing`）3 ✅（`test_check_env_rejects_placeholder_in_prod` 断言退出码 1）
+- 坑：先写了实现再补测试，未严格按"先失败后通过"顺序；测试覆盖了全部完成标准。
+- 新增依赖 / 配置 / 表字段：adp-core 新增 `pydantic-settings`（Settings 基类，规范指定）、`python-dotenv`（解析 `.env` / `.env.example`，pydantic-settings 本身也依赖它，这里显式声明）；无新增环境变量
+- 下一步：SK-05
