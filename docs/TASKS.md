@@ -43,7 +43,7 @@
   - 文件范围：`adp_core/logging.py`、`adp_core/fastapi/middleware.py`
   - 参考：docs/02-工程规范.md §5
   - 完成标准：JSON 日志含必带字段；中间件生成或透传 `X-Trace-Id`；脱敏 processor 对规定键生效（单测断言输出）
-- [ ] **SK-06 错误码、响应包络、基础 app**
+- [x] **SK-06 错误码、响应包络、基础 app**
   - 文件范围：`adp_core/errors.py`、`adp_core/fastapi/{handlers.py,app.py}`
   - 参考：docs/02-工程规范.md §6、docs/03-部署规范.md §4
   - 完成标准：

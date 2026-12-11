@@ -4,7 +4,8 @@
 - 当前阶段 / 里程碑：阶段 0 / M0.2（M0.1 工具链已完成：SK-01～SK-03）
 - 下一个任务：SK-04
 - 阻塞项（[!] 任务及原因）：无
-- 待人工验收 / 待验证清单：无
+- 待人工验收 / 待验证清单：
+  - 【需人工确认】未知异常与 /readyz 失败使用错误码 10000（工程规范 §6 未定义），见 SK-06 日志
 - 评测最新结果：未建立
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 purchase=2025.06
 
@@ -95,3 +96,20 @@
 - 坑：Starlette 1.10 的 TestClient 对 httpx 给出 DeprecationWarning（建议 httpx2），只影响测试输出，暂不处理。
 - 新增依赖 / 配置 / 表字段：adp-core 新增 `structlog`（规范指定日志库）、`fastapi`（中间件与 SK-06 基础 app，规范指定）
 - 下一步：SK-06
+
+## 2026-12-11 · SK-06 错误码、响应包络、基础 app
+- 状态：完成（含一项【需人工确认】，不阻塞，见"坑"）
+- 改动：`packages/core/src/adp_core/errors.py`、`packages/core/src/adp_core/fastapi/{handlers.py,app.py,middleware.py,__init__.py}`；测试 `test_errors_and_app.py`
+- 设计要点：
+  - `AppError(code, message=None, http_status=None, data=None)`，缺省值取注册表；1xxxx / 2xxxx 内置，服务用 `register_error_codes({30001: (400, "...")})` 注册业务码（重复注册相同定义幂等，冲突报错）。
+  - 处理器：AppError → 包络；参数校验 → 400 + 10001（message 列出字段路径）；HTTP 异常按状态映射（404→10004 等）；未知异常 → 500 + 10000，响应不含异常信息与堆栈，堆栈只进日志。
+  - `create_base_app(title, version, readiness_checks=[ReadinessCheck(name, check, timeout_s)])`：/healthz 不查依赖；/readyz 并发执行检查，失败或超时返回 503 并在 `data.failed` / `data.checks` 列出（失败原因只写异常类型，避免连接串等泄露）。
+- 验证：
+  - `make lint` ✅（mypy 20 个文件无问题）
+  - `make test-fast`：35 passed（新增 10 个）
+- 完成标准逐条：1 ✅（`test_app_error_10004_maps_to_404_envelope`、`test_unknown_exception_returns_500_without_stack`）2 ✅（`test_readyz_all_pass`、`test_readyz_lists_failed_checks_with_503`）
+- 坑：
+  - Starlette 把 `Exception` 处理器放在最外层 ServerErrorMiddleware，位于 TraceMiddleware 之外，500 响应拿不到 `X-Trace-Id`（测试先失败暴露）。新增纯 ASGI 的 `UnhandledErrorMiddleware` 放在 TraceMiddleware 内侧处理未知异常，原处理器保留作兜底。
+  - 【需人工确认】工程规范 §6 没有"未知异常 / 依赖不可用"的错误码。目前用 `10000 服务内部错误`（未知异常的 500 响应和 /readyz 的 503 响应都用它）。选项：A. 采用 10000 并补进 §6 错误码表（推荐，1xxxx 通用段内、不与已定义冲突）；B. 指定其他码。人工决定后更新 `docs/02-工程规范.md` §6。
+- 新增依赖 / 配置 / 表字段：无
+- 下一步：SK-07
