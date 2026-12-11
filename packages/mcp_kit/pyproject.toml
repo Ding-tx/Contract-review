@@ -1,0 +1,16 @@
+[project]
+name = "adp-mcp-kit"
+version = "0.1.0"
+description = "MCP Server / Client 工具包"
+requires-python = ">=3.12,<3.13"
+dependencies = ["adp-core"]
+
+[tool.uv.sources]
+adp-core = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/adp_mcp_kit"]

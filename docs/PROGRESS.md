@@ -33,3 +33,19 @@
   - 按 `.pre-commit-config.yaml` 注释执行了 `pre-commit autoupdate`：ruff-pre-commit v0.8.0 → v0.17.7（与 uv.lock 中 ruff 一致）、pre-commit-hooks v5.0.0 → v6.0.0；ruff 钩子 id 由已废弃的 `ruff` 改为 `ruff-check`。
 - 新增依赖 / 配置 / 表字段：dev 依赖组新增 `pydantic`（理由：mypy 插件需要）
 - 下一步：SK-02
+
+## 2026-12-11 · SK-02 创建共享包骨架
+- 状态：完成
+- 改动：`packages/{core,llm,mcp_kit,eval_kit}/`（各含 `pyproject.toml`、`src/<导入名>/__init__.py`、`src/<导入名>/py.typed`、`tests/unit/test_import.py`）；`uv.lock`；范围外：根 `pyproject.toml`（原因见"坑"）
+- 包间依赖按 docs/01-架构总览.md §3：adp-core 无内部依赖；adp-llm、adp-mcp-kit → adp-core；adp-eval-kit → adp-core、adp-llm（均为 `{ workspace = true }`）。骨架阶段不引入第三方运行时依赖。
+- 验证：
+  - `make lint`：ruff check ✅ / ruff format ✅ / mypy `Success: no issues found in 8 source files` / lint-imports `共享包分层：core 最底层 KEPT`，`Contracts: 1 kept, 0 broken.`
+  - `make test-fast`：4 passed
+  - 契约反向验证：临时新建 `packages/core/src/adp_core/_violation.py`（内容 `import adp_llm`），`uv run lint-imports` 输出 `共享包分层：core 最底层 BROKEN`、`adp_core is not allowed to import adp_llm: adp_core._violation -> adp_llm (l.1)`，退出码 1；删除该文件后恢复 `1 kept, 0 broken`。
+- 完成标准逐条：1 ✅ 2 ✅ 3 ✅
+- 坑（均改根 `pyproject.toml`）：
+  - RUF001/002/003 把中文全角标点（：（），；）判为易混淆字符，全仓中文 docstring 都会触发；在 `[tool.ruff.lint]` 加 `allowed-confusables`。
+  - 四个包都有 `tests/unit/test_import.py`，pytest 默认 prepend 模式模块名冲突；`addopts` 增加 `--import-mode=importlib`。
+  - mypy 同样报 `Duplicate module named "test_import"`；加 `explicit_package_bases = true`，并把各包 `src` 目录列入 `mypy_path`（使源码模块名仍为导入名），tests 放宽规则的 override 改为 `["tests.*", "*.tests.*"]`（已用临时的无注解测试函数确认 override 生效）。**后续新增服务（CR-01）时需把 `services/<svc>/src` 追加到 `mypy_path`。**
+- 新增依赖 / 配置 / 表字段：无第三方依赖；新增 4 个 workspace 包
+- 下一步：SK-03

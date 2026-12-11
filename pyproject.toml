@@ -21,6 +21,8 @@ target-version = "py312"
 extend-exclude = ["*.md"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "N", "S", "ASYNC", "RUF"]
+# 中文注释与 docstring 常用全角标点，不视为易混淆字符（RUF001/002/003）
+allowed-confusables = ["：", "（", "）", "，", "；"]
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S101"]
 "scripts/**" = ["S603", "S607"]
@@ -30,15 +32,22 @@ python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 exclude = ["migrations/"]
+# 各包/服务的 tests 目录同名（tests/unit/test_xxx.py），按路径确定模块名避免冲突；
+# src 目录列入 mypy_path，使源码模块名为导入名（新增包或服务时在此追加其 src 目录）
+explicit_package_bases = true
+mypy_path = [
+  "packages/core/src", "packages/llm/src", "packages/mcp_kit/src", "packages/eval_kit/src",
+]
 [[tool.mypy.overrides]]
-module = "tests.*"
+module = ["tests.*", "*.tests.*"]
 disallow_untyped_defs = false
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = ["integration: 需要 make up PROFILE=infra", "eval: 需要真实模型"]
-addopts = "--strict-markers"
+# 各包都有 tests/unit/test_xxx.py，同名测试文件需要 importlib 模式避免模块名冲突
+addopts = "--strict-markers --import-mode=importlib"
 testpaths = ["packages", "services"]
 
 # ---- 依赖方向（docs/01-架构总览.md §3）由 import-linter 强制，`make lint` 在 packages/core 存在后执行。

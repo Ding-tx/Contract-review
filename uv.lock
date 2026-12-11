@@ -2,6 +2,57 @@ version = 1
 revision = 3
 requires-python = "==3.12.*"
 
+[manifest]
+members = [
+    "adp-core",
+    "adp-eval-kit",
+    "adp-llm",
+    "adp-mcp-kit",
+    "contract-review-workspace",
+]
+
+[[package]]
+name = "adp-core"
+version = "0.1.0"
+source = { editable = "packages/core" }
+
+[[package]]
+name = "adp-eval-kit"
+version = "0.1.0"
+source = { editable = "packages/eval_kit" }
+dependencies = [
+    { name = "adp-core" },
+    { name = "adp-llm" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "adp-core", editable = "packages/core" },
+    { name = "adp-llm", editable = "packages/llm" },
+]
+
+[[package]]
+name = "adp-llm"
+version = "0.1.0"
+source = { editable = "packages/llm" }
+dependencies = [
+    { name = "adp-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "adp-core", editable = "packages/core" }]
+
+[[package]]
+name = "adp-mcp-kit"
+version = "0.1.0"
+source = { editable = "packages/mcp_kit" }
+dependencies = [
+    { name = "adp-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "adp-core", editable = "packages/core" }]
+
 [[package]]
 name = "annotated-types"
 version = "0.8.0"

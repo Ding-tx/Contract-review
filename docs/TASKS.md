@@ -18,7 +18,7 @@
     1. `git init`（若尚未初始化），首个 commit 只包含现有文档与配置
     2. `uv sync --all-packages` 成功并提交 `uv.lock`
     3. `make lint`、`make test-fast` 在没有任何代码时通过
-- [ ] **SK-02 创建共享包骨架**
+- [x] **SK-02 创建共享包骨架**
   - 依赖：SK-01
   - 文件范围：`packages/core/`、`packages/llm/`、`packages/mcp_kit/`、`packages/eval_kit/`
   - 参考：docs/02-工程规范.md §1、根 pyproject.toml 的 `[tool.importlinter]`
