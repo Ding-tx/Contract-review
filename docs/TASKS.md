@@ -117,7 +117,7 @@
     2. `/readyz` 检查 PG、Redis、MinIO
     3. 登录接口可用，bootstrap 管理员可登录
     4. 把新模块加入根 pyproject 的 importlinter `root_packages`，并取消注释对应的待启用契约；`make lint` 通过
-- [ ] **CR-02 数据模型与迁移**
+- [x] **CR-02 数据模型与迁移**
   - 依赖：CR-01
   - 文件范围：`SVC/src/contract_review/infra/orm.py`、`SVC/migrations/`
   - 参考：docs/design/数据模型.md §2

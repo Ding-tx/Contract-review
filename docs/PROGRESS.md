@@ -333,3 +333,18 @@
   - 服务 tests 目录不放 `__init__.py`（两个服务都有 tests 包时 mypy 报重名），测试公共对象通过 conftest fixture 提供。
 - 新增依赖 / 配置 / 表字段：adp-core 新增 `redis`（Redis 就绪检查，Celery broker 也需要）；contract-review 新增 `celery[redis]`（规范指定异步任务）、`alembic`（规范指定迁移）；表 `auth.users`（规范 §7 已定义）；无新环境变量
 - 下一步：CR-02
+
+## 2026-12-11 · CR-02 数据模型与迁移
+- 状态：完成
+- 改动：`services/contract-review/src/contract_review/infra/orm.py`（9 张表）、`migrations/versions/0002_contract_review_tables.py`（autogenerate 后整理）、测试 `tests/integration/test_schema_integration.py`；范围外：`packages/core/src/adp_core/ids.py` + `test_ids.py`（数据模型要求"应用层生成 uuid7"，Python 3.12 标准库没有，共享能力放 adp_core）
+- 设计要点：
+  - 表结构按数据模型 §2 DDL 逐列实现：CHECK 约束、`(tenant_id, file_sha256)` 唯一索引、`review_tasks (tenant_id, status, created_at DESC)`、`findings (task_id, sort_order)`、外键级联与 DDL 一致；约束名走 adp_core 的命名规则，downgrade 可稳定删除。
+  - 主键默认值 `adp_core.ids.uuid7()`（48 位毫秒时间戳 + 版本 7 + 随机位）；`audit_logs.id` 为 bigserial。
+  - 数据模型开头写"所有表含 tenant_id / created_at / updated_at"，但 DDL 中只有 contracts 有 updated_at、checklist_items 没有 tenant_id。按 DDL（目标结构）实现，未扩展。
+- 验证：
+  - `make migrate S=contract-review`（本机 infra 库）建出 9 张业务表 + alembic_version（`\dt contract_review.*` 共 10 行）
+  - 集成 `test_upgrade_creates_all_tables_matching_orm_and_downgrades`：upgrade head 后 9 张表齐全；`alembic.autogenerate.compare_metadata` 与 ORM 无差异（防止漏写迁移）；`downgrade base` 后表全部消失；再次 upgrade 成功 ✅
+  - `make lint` ✅；`make test-fast`：126 passed
+- 完成标准逐条：建出全部表 ✅ · `downgrade base` 可回退 ✅ · 集成测试覆盖 upgrade / downgrade ✅
+- 新增依赖 / 配置 / 表字段：表 `contract_review.*` 9 张（数据模型 §2 已定义）；无新依赖
+- 下一步：CR-03
