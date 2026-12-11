@@ -84,7 +84,7 @@
     4. `assert_tools_match()` 可用于契约测试
 
 ### M0.4 adp_eval_kit、脚本与部署
-- [ ] **SK-11 评测运行器**
+- [x] **SK-11 评测运行器**
   - 文件范围：`packages/eval_kit/src/adp_eval_kit/{dataset.py,registry.py,runner.py,metrics.py,report.py,cli.py}`
   - 参考：docs/02-工程规范.md §10
   - 完成标准：读取 `evals/registry.yaml`；运行指定项目 / 子集；按 group_by 分组汇总；输出 json + md 报告；与 baseline 比较并设置退出码；支持并发与 `--limit N` 快速冒烟

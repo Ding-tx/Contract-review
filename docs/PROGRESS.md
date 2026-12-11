@@ -220,3 +220,22 @@
   2. `OpenAIBackend` 每次调用都重新读取 `api_key_env` → 按变量名缓存（`test_api_key_resolved_once_per_endpoint`）。
 - 审过未改、在 PR 中提示：Langfuse 开启时会把完整 messages（含合同条款）上报到 Langfuse，部署规范中它是自建服务且默认关闭；`McpClient` 每次调用新建连接，量大时再考虑复用。
 - 验证：`make lint` ✅；`make test-fast` 89 passed；PG 集成测试 3 passed
+
+## 2026-12-11 · SK-11 评测运行器
+- 状态：完成
+- 改动：`packages/eval_kit/src/adp_eval_kit/{dataset.py,registry.py,runner.py,metrics.py,report.py,cli.py,__init__.py}`；测试 `packages/eval_kit/tests/unit/test_eval_kit.py`；`packages/eval_kit/pyproject.toml`、`uv.lock`
+- 设计要点：
+  - `register(project, subsets=[Subset(name, dataset, target, metrics, group_by)])`，`load_project` 按 `evals/registry.yaml` 导入服务的评测模块。
+  - 指标为 `Metric(name, fn, higher_is_better)`，`fn(results) -> {键: 值}`，键加子集前缀；内置通用指标 `accuracy`、`recall_at_k`、`mrr_at_k`、`p95_seconds`；findings 召回率等项目指标由服务的 `evals.py` 定义。
+  - 运行：asyncio 并发（`--concurrency`）、`--limit N` 冒烟、target 同步 / 异步皆可；单个样例异常记入失败列表不中断评测（该样例在 accuracy 等指标中算错）。
+  - 分组：按 `group_by` 字段（列表字段每个值一组，如 tags）分别计算全部指标，键为 `<subset>.<metric>.<group>`。
+  - 报告：`reports/<项目>/<时间戳>.{json,md}`；baseline 比较：键以 `_max` 结尾或指标声明越低越好时阈值为上限，其余为下限；只比较本次运行过的子集，运行过但缺少指标视为失败。
+  - 退出码：0 达标、1 低于 baseline、2 配置错误。
+- 验证：
+  - `make lint` ✅（mypy 54 个文件无问题）
+  - `make test-fast`：98 passed（新增 10 个：达标出报告含分组、低于阈值（含分组阈值）退出 1、上限键、越低越好指标、缺失指标、limit 与并发、样例异常不中断、配置错误退出 2、检索指标与分位数）
+  - `make eval P=contract-review`：输出"无法导入评测模块 contract_review.evals"，退出码 2（服务尚未创建，CR 阶段注册后可运行）
+- 完成标准逐条：读取 registry ✅ · 指定项目 / 子集 ✅ · group_by 分组 ✅ · json + md ✅ · baseline 比较与退出码 ✅ · 并发与 `--limit` ✅
+- 坑：baseline 中 `perf.p95_seconds_20pages` 没有 `_max` 后缀但越低越好，因此比较方向由产出该键的指标声明（`higher_is_better=False`），不靠键名猜。
+- 新增依赖 / 配置 / 表字段：adp-eval-kit 新增 `pyyaml`（读取 registry.yaml）
+- 下一步：SK-12
