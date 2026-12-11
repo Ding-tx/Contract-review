@@ -68,11 +68,11 @@ class McpApp:
         return self.server.tool(*args, **kwargs)
 
     def tokens(self) -> frozenset[str]:
-        """当前允许的 token 集合。"""
-        if self._static_tokens is not None:
-            return self._static_tokens
-        raw = env_value(self._tokens_env or "")
-        return frozenset(t.strip() for t in raw.split(",") if t.strip())
+        """允许的 token 集合（环境变量在首次调用时读取，修改后需重启服务）。"""
+        if self._static_tokens is None:  # 首次使用时读取一次并缓存，避免每个请求读 .env
+            raw = env_value(self._tokens_env or "")
+            self._static_tokens = frozenset(t.strip() for t in raw.split(",") if t.strip())
+        return self._static_tokens
 
     async def validate(self) -> list[str]:
         """比对已注册工具与契约；strict 时不一致抛 ``ToolSchemaMismatchError``，否则只告警。"""

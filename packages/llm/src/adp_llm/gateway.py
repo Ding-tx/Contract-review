@@ -387,11 +387,19 @@ class OpenAIBackend:
         self._http = http_client
         self._openai_http = openai_http_client
         self._clients: dict[tuple[str, str], Any] = {}
+        self._keys: dict[str, str] = {}
+
+    def _key(self, endpoint: LLMEndpoint) -> str:
+        """每个 ``api_key_env`` 只读取一次并缓存（避免每次调用都读 .env）。"""
+        env_name = endpoint.api_key_env or ""
+        if env_name not in self._keys:
+            self._keys[env_name] = _api_key(endpoint)
+        return self._keys[env_name]
 
     def _client(self, endpoint: LLMEndpoint) -> Any:
         from openai import AsyncOpenAI
 
-        key = (endpoint.base_url, _api_key(endpoint))
+        key = (endpoint.base_url, self._key(endpoint))
         if key not in self._clients:
             self._clients[key] = AsyncOpenAI(
                 base_url=endpoint.base_url,
@@ -476,7 +484,7 @@ class OpenAIBackend:
         """
         ep = _require(endpoint, model)
         url = ep.base_url.rstrip("/") + "/rerank"
-        headers = {"Authorization": f"Bearer {_api_key(ep)}"}
+        headers = {"Authorization": f"Bearer {self._key(ep)}"}
         body = {"model": ep.model, "query": query, "documents": documents}
         try:
             if self._http is not None:

@@ -211,3 +211,12 @@
   - 写审计测试时发现 SK-05 的模块级 logger 问题，已单独修复（见上一节）。
 - 新增依赖 / 配置 / 表字段：adp-mcp-kit 新增 `mcp>=2.0,<2.1`（规范指定）、`httpx2`（MCP SDK 客户端要求的 HTTP 库，McpClient 需要构造带鉴权头的客户端）
 - 下一步：SK-11
+
+## 2026-12-11 · M0.3 开 PR 前代码审核（SK-09、SK-10）
+- 状态：完成
+- 范围：逐文件审读 `adp_llm`（gateway / fake / prompts / tokens）与 `adp_mcp_kit`（server / client / auth / audit / testing），关注正确性、安全、性能。
+- 发现并修复（先写测试确认失败）：
+  1. `McpApp.tokens()` 每个 HTTP 请求都经 pydantic-settings 重新读取环境与 `.env` → 首次读取后缓存（`test_tokens_read_once_not_per_request`）。代价：修改 token 需重启服务，已写入 docstring。
+  2. `OpenAIBackend` 每次调用都重新读取 `api_key_env` → 按变量名缓存（`test_api_key_resolved_once_per_endpoint`）。
+- 审过未改、在 PR 中提示：Langfuse 开启时会把完整 messages（含合同条款）上报到 Langfuse，部署规范中它是自建服务且默认关闭；`McpClient` 每次调用新建连接，量大时再考虑复用。
+- 验证：`make lint` ✅；`make test-fast` 89 passed；PG 集成测试 3 passed

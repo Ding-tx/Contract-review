@@ -143,3 +143,19 @@ def test_tokens_required() -> None:
 def test_tokens_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DEMO_MCP_TOKENS", "a, b,,")
     assert McpApp("demo", SCHEMA, tokens_env="DEMO_MCP_TOKENS").tokens() == {"a", "b"}
+
+
+def test_tokens_read_once_not_per_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    from adp_mcp_kit import server as server_mod
+
+    reads: list[str] = []
+
+    def fake_env_value(name: str, default: str = "") -> str:
+        reads.append(name)
+        return "a"
+
+    monkeypatch.setattr(server_mod, "env_value", fake_env_value)
+    app = McpApp("demo", SCHEMA, tokens_env="DEMO_MCP_TOKENS")
+    for _ in range(3):
+        assert app.tokens() == {"a"}
+    assert reads == ["DEMO_MCP_TOKENS"]

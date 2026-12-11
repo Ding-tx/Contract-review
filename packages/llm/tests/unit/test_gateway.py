@@ -273,3 +273,38 @@ async def test_openai_backend_bad_tool_arguments_is_20002() -> None:
     with pytest.raises(AppError) as info:
         await gw.chat("chat-main", [{"role": "user", "content": "x"}])
     assert info.value.code == 20002
+
+
+async def test_api_key_resolved_once_per_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    from adp_llm import gateway as gw_mod
+
+    reads: list[str] = []
+
+    def fake_env_value(name: str, default: str = "") -> str:
+        reads.append(name)
+        return "k"
+
+    monkeypatch.setattr(gw_mod, "env_value", fake_env_value)
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(
+            200,
+            json={
+                "id": "x",
+                "object": "chat.completion",
+                "created": 0,
+                "model": "m",
+                "choices": [
+                    {
+                        "index": 0,
+                        "finish_reason": "stop",
+                        "message": {"role": "assistant", "content": "ok"},
+                    }
+                ],
+            },
+        )
+
+    gw = Gateway(_settings(), OpenAIBackend(5, openai_http_client=_mock_openai_client(handler)))
+    for _ in range(3):
+        await gw.chat("chat-main", [{"role": "user", "content": "x"}])
+    assert reads == ["K"]
