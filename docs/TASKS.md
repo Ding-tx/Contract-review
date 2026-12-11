@@ -99,7 +99,7 @@
 - [x] **SK-13 infra 一键启动**
   - 文件范围：`deploy/docker-compose.yml`（只调整 infra 段）、`deploy/init/`
   - 完成标准：docs/03-部署规范.md §8 清单全部满足（没有 Docker 时按规程 §8 记录待验）
-- [ ] **SK-14 CI**
+- [x] **SK-14 CI**
   - 文件范围：`.github/workflows/ci.yml`
   - 完成标准：PR 上跑 lint、test-fast、contract-test；main 分支额外起 infra 跑 `make test`
 

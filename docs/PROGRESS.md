@@ -277,3 +277,16 @@
   - pgsty/minio 镜像内以 root 运行；check_compose 只要求自建镜像非 root，第三方 infra 镜像不在要求内。
 - 新增依赖 / 配置 / 表字段：无
 - 下一步：SK-14
+
+## 2026-12-11 · SK-14 CI
+- 状态：完成（实际运行待 PR 上的 Actions 结果确认）
+- 改动：`.github/workflows/ci.yml`
+- 内容：
+  - `checks`（PR 与 main 推送）：setup-uv → `uv sync --all-packages`（`UV_FROZEN=1`，lock 不一致即失败）→ `make lint` → `make test-fast` → `make contract-test` → `check_env_example.py`、`check_compose.py`、`docker compose --profile all config -q`。
+  - `integration`（仅 main 推送，依赖 checks）：`cp .env.example .env` → `make up PROFILE=infra` → `make test`，失败时输出 infra 日志，最后 `make down`。
+- 验证：
+  - `actionlint`（`uvx --from actionlint-py actionlint`）无问题
+  - 本地按相同步骤执行：lint ✅、test-fast 110 passed、contract-test "无服务" 退出 0、check_env_example ✅、check_compose ✅、compose config ✅；integration 步骤即 SK-13 中的 `make up PROFILE=infra` + `make test`（114 passed）
+- 完成标准逐条：PR 上跑 lint、test-fast、contract-test ✅ · main 额外起 infra 跑 make test ✅（GitHub 上的首次运行结果见 PR）
+- 新增依赖 / 配置 / 表字段：无
+- 下一步：阶段 0 验收（打 tag `v0.1-skeleton` 需要人确认后执行），之后进入阶段 1 CR-01
