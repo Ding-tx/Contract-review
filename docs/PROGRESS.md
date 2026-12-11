@@ -6,6 +6,7 @@
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
   - 【需人工确认】未知异常与 /readyz 失败使用错误码 10000（工程规范 §6 未定义），见 SK-06 日志
+  - 待验证：Docker Hub 拉不到 `minio/minio`、`minio/mc`，compose 的 minio / minio-init 无法启动；`S3Storage` 对真实 MinIO 的集成测试待镜像问题解决后重跑（SK-13 处理，需人决定镜像来源），见 SK-07 日志
 - 评测最新结果：未建立
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 purchase=2025.06
 
@@ -113,3 +114,22 @@
   - 【需人工确认】工程规范 §6 没有"未知异常 / 依赖不可用"的错误码。目前用 `10000 服务内部错误`（未知异常的 500 响应和 /readyz 的 503 响应都用它）。选项：A. 采用 10000 并补进 §6 错误码表（推荐，1xxxx 通用段内、不与已定义冲突）；B. 指定其他码。人工决定后更新 `docs/02-工程规范.md` §6。
 - 新增依赖 / 配置 / 表字段：无
 - 下一步：SK-07
+
+## 2026-12-11 · SK-07 数据库、对象存储
+- 状态：完成（MinIO 集成待验，见"坑"）
+- 改动：`packages/core/src/adp_core/{db.py,storage.py,testing.py}`；测试 `tests/unit/test_db_storage.py`、`tests/integration/test_db_storage_integration.py`；`packages/core/pyproject.toml`、`uv.lock`；`docs/02-工程规范.md` 版本表
+- 设计要点：
+  - `db.py`：`create_engine`（async，pool_pre_ping）、`create_session_factory`、`make_session_dependency`（FastAPI 依赖，异常回滚，提交由业务显式调用）、`schema_metadata(schema)`（带约束命名规则，保证迁移可 downgrade）、`db_readiness_check(engine)`。
+  - `storage.py`：`Storage` Protocol（put / get / presign / delete），`InMemoryStorage`（单测），`S3Storage`（aiobotocore，path-style，兼容 MinIO），`storage_readiness_check`；对象不存在抛 `ObjectNotFoundError`（10004，响应不含 key）。
+  - `testing.py`：`make_test_engine()`（连 `ADP_TEST_DATABASE_URL`）、`make_test_s3_storage()`，并重导出 `InMemoryStorage`。
+- 验证：
+  - `make lint` ✅（mypy 25 个文件无问题）；`make test-fast`：40 passed
+  - 本机启动 dockerd 后 `docker compose --profile infra up -d postgres redis`（两者 healthy），`uv run pytest -m integration packages/core/tests/integration`：`test_create_table_write_and_read_in_adp_test` 通过（在 `adp_test` 库建 schema、建表、写入"甲""乙"、读回一致，结束后删除 schema）
+  - S3Storage 用临时启动的 moto S3 模拟服务（`uvx --from 'moto[server]' moto_server -p 9000`，不进依赖）验证：`test_s3_storage_roundtrip_on_minio` 通过（put / get / presign / delete / 删除后 404）
+- 完成标准逐条：1 ✅ 2 ✅ 3 ✅（PG 集成测试实测通过）
+- 坑：
+  - 完成标准 1 写的是"按 schema 的 DeclarativeBase 工厂"。动态 `type()` 生成的基类 mypy 不认（`Invalid base class`），改为 `schema_metadata(schema)` + 服务里写 `class Base(DeclarativeBase): metadata = schema_metadata("contract_review")`，每个 schema 仍有独立的 metadata / registry，效果相同。
+  - SQLAlchemy 最新已是 2.1.x，版本基线写 2.0.x，因此约束为 `>=2.0,<2.1`（锁定 2.0.59）。
+  - **Docker Hub 上已拉不到 `minio/minio` 和 `minio/mc`**（`pull access denied`），compose 的 minio、minio-init 服务目前无法启动；`pgvector/pgvector:pg16`、`redis:7-alpine` 正常。这影响 SK-13，已写入待验证清单，SK-13 时需要人决定镜像来源。
+- 新增依赖 / 配置 / 表字段：adp-core 新增 `sqlalchemy[asyncio]`（规范指定）、`asyncpg`（规范指定异步驱动）、`aiobotocore`（S3 / MinIO 异步客户端，支持 presign，无需额外服务端 SDK）
+- 下一步：SK-08

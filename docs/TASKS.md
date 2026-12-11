@@ -49,7 +49,7 @@
   - 完成标准：
     1. `AppError(10004)` → HTTP 404 + 包络；未知异常 → 500 且响应不含堆栈
     2. `create_base_app(readiness_checks=[...])` 提供 /healthz、/readyz；任一检查失败 /readyz 返回 503 并列出失败项
-- [ ] **SK-07 数据库、对象存储**
+- [x] **SK-07 数据库、对象存储**
   - 文件范围：`adp_core/db.py`、`adp_core/storage.py`、`adp_core/testing.py`
   - 完成标准：
     1. async engine、session 依赖、按 schema 的 DeclarativeBase 工厂
