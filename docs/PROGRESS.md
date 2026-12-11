@@ -1,12 +1,11 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 0 任务全部完成（SK-01～SK-14）；待人确认后打 tag `v0.1-skeleton`，随后进入阶段 1 / M1
+- 当前阶段 / 里程碑：阶段 0 已验收（SK-01～SK-14 完成，main 上 CI 全绿）；下一步进入阶段 1 / M1（用户要求暂停，等用户继续后再开始 CR-01）
 - 下一个任务：CR-01
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
-  - 待人工验收：阶段 0 验收后打 tag `v0.1-skeleton`（AI 未打 tag，等人确认）
-  - 待验证：CI 工作流在 GitHub Actions 上的首次运行结果（见 SK-14）
+  - 待人工执行：推送 tag `v0.1-skeleton`。用户已确认打 tag；AI 所在环境推送 tag 被网络策略拒绝（HTTP 403），需要人在本地执行：`git fetch origin && git tag -a v0.1-skeleton -m "阶段 0 仓库骨架" eb0d13b && git push origin v0.1-skeleton`
   - 待验证：部署规范 §8 第 5 条"断开 Redis 后 /readyz 返回 503 并指明 redis"需要带 redis 就绪检查的服务，CR-01 创建 contract-review-api 后验证（见 SK-13 日志）
 - 评测最新结果：未建立
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 purchase=2025.06
@@ -297,3 +296,12 @@
 - 范围：逐文件审读 `adp_eval_kit`、四个运维脚本、compose 改动与 CI 工作流。
 - 结论：未发现需要修改的正确性或安全问题。记录两处已知限制，暂不处理：评测 target 没有单样例超时（卡住的样例会拖住整个子集，CR 阶段若出现再加）；`contract_test` 按路径字面量比对，契约与实现的路径参数名必须一致。
 - 写代码过程中已由测试暴露并修复的问题见 SK-12（契约信封 data 字段漏检）。
+
+## 2026-12-11 · 阶段 0 验收
+- 状态：完成（tag 推送待人工执行）
+- 验证：
+  - PR #5 上 CI（run 48711958526）：`lint / test-fast / contract-test` ✅；`make test（infra）` 按设计在 PR 上跳过。
+  - 合并后 main 上 CI（run 48712432901，提交 eb0d13b）：`lint / test-fast / contract-test` ✅、`make test（infra）` ✅。SK-14 的"首次运行结果"待验证项关闭。
+  - 阶段验收标准：`make setup && make lint && make test-fast` 全绿 ✅；`make up PROFILE=infra` 全部就绪 ✅（见 SK-13）；tag `v0.1-skeleton` ⏳。
+- tag：用户在项目 thread 确认打 tag。AI 已在本地对 eb0d13b 创建附注 tag，但推送 tag 被所在环境的网络策略拒绝（HTTP 403，只允许推送开发分支），按规定不绕过，改为请人在本地执行（命令见"当前状态"）。
+- 下一步：用户要求暂停；用户继续后开始阶段 1 CR-01（同时验证部署规范 §8 第 5 条，把服务 src 加入 mypy_path，启用 import-linter 中注释掉的服务契约）
