@@ -5,7 +5,6 @@
 - 下一个任务：SK-09
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
-  - 【需人工确认】未知异常与 /readyz 失败使用错误码 10000（工程规范 §6 未定义），见 SK-06 日志
   - 待验证：Docker Hub 拉不到 `minio/minio`、`minio/mc`，compose 的 minio / minio-init 无法启动；`S3Storage` 对真实 MinIO 的集成测试待镜像问题解决后重跑（SK-13 处理，需人决定镜像来源），见 SK-07 日志
 - 评测最新结果：未建立
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 purchase=2025.06
@@ -15,6 +14,7 @@
 |---|---|---|
 | 2026-12-10 | 前端技术选型（CR-25） | Vite + React + TypeScript，nginx 托管 |
 | 2026-12-10 | findings 金标准审核 | 人工并行审核，不阻塞开发；未审核数据单独分组报告 |
+| 2026-12-11 | 未知异常 / readyz 失败的错误码（SK-06） | 采纳 10000 服务内部错误，补入工程规范 §6（用户在项目 thread 的决策卡上选择，AI 代为记录） |
 
 ---
 ## 日志（追加，最新在下；格式见 docs/04-AI长程协作规程.md §9）

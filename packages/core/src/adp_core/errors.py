@@ -12,7 +12,7 @@ from typing import Any, NamedTuple
 
 OK = 0
 INTERNAL_ERROR = 10000
-"""未知异常 / 依赖不可用。工程规范 §6 未定义，见 PROGRESS SK-06 待人工确认项。"""
+"""未知异常 / 依赖不可用（工程规范 §6，2026-12-11 人工确认）。"""
 INVALID_ARGUMENT = 10001
 UNAUTHENTICATED = 10002
 PERMISSION_DENIED = 10003
