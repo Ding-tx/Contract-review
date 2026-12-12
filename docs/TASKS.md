@@ -234,7 +234,7 @@
   - 文件范围：`web/`、`deploy/docker-compose.yml`（新增 contract-review-web）
   - 参考：docs/design/技术设计.md §11
   - 完成标准：登录、上传、任务列表、左右分栏联动、采纳 / 驳回、下载；`npm run build` 与 `npm run lint` 通过；compose 中 healthy
-- [ ] **CR-26 交付文档**
+- [x] **CR-26 交付文档**
   - 文件范围：`docs/delivery/运维手册.md`、`docs/delivery/接口说明.md`
   - 完成标准：包含部署、法规库更新、清单更新、常见故障处理
 
