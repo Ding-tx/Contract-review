@@ -122,3 +122,37 @@ async def test_feedback_unknown_or_other_tenant_is_404() -> None:
     other = Actor(user_id=ACTOR.user_id, tenant_id=uuid.uuid4())
     with pytest.raises(AppError):
         await svc.feedback(other, results.items[0].id, "reject")
+
+
+# ---------- CR-25：审查用原文 ----------
+
+
+async def test_document_requires_parsed_and_audits() -> None:
+    import json
+    from dataclasses import replace
+
+    results, rec = Results(), Recorder()
+    files = InMemoryStorage()
+    parsed = {"blocks": [{"block_id": "b-0001", "type": "paragraph", "text": "x", "page": 1}],
+              "clauses": []}  # fmt: skip
+    await files.put("k/parsed.json", json.dumps(parsed).encode(), "application/json")
+
+    class ParsedTasks(Tasks):
+        def __init__(self, task: ReviewTask) -> None:
+            self.task = task
+
+        async def get(self, tenant_id: uuid.UUID, task_id: uuid.UUID) -> ReviewTask | None:
+            ok = (tenant_id, task_id) == (TENANT, self.task.id)
+            return self.task if ok else None
+
+    pending = ResultService(ParsedTasks(replace(TASK, status="parsing")), results, files, rec, rec)
+    with pytest.raises(AppError) as exc:
+        await pending.document(ACTOR, TASK.id)
+    assert exc.value.code == 30006
+    done = replace(TASK, status="reviewing", parsed_ref="k/parsed.json")
+    svc = ResultService(ParsedTasks(done), results, files, rec, rec)
+    assert await svc.document(ACTOR, TASK.id) == parsed
+    assert [e.action for e in rec.events] == ["view_document"]
+    with pytest.raises(AppError) as exc:
+        await svc.document(Actor(user_id=ACTOR.user_id, tenant_id=uuid.uuid4()), TASK.id)
+    assert exc.value.code == 10004

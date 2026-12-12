@@ -41,16 +41,17 @@ paths:
         "400": {$ref: '#/components/responses/Error'}
         "413": {$ref: '#/components/responses/Error'}
     get:
-      summary: 合同列表
+      summary: 合同列表（按上传时间倒序；latest_task_id 为最近一次审查任务）
       parameters:
         - {name: page, in: query, schema: {type: integer, default: 1, minimum: 1}}
         - {name: page_size, in: query, schema: {type: integer, default: 20, maximum: 100}}
-        - {name: keyword, in: query, schema: {type: string}}
+        - {name: keyword, in: query, schema: {type: string, maxLength: 100}, description: 标题包含该文字（不区分大小写）}
       responses:
         "200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/ContractPageEnvelope'}}}}
   /api/v1/contracts/{contract_id}:
     get:
-      summary: 合同详情（含解析后的条款树，需审查完成后才有）
+      summary: 合同详情（条款树与原文见 GET /reviews/{task_id}/document）
+      description: 每次查看写审计 view_contract。
       parameters: [{$ref: '#/components/parameters/ContractId'}]
       responses:
         "200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/ContractEnvelope'}}}}
@@ -96,6 +97,15 @@ paths:
       responses:
         "200": {description: 成功（按 sort_order 排序；feedback 为最近一次反馈）, content: {application/json: {schema: {$ref: '#/components/schemas/FindingListEnvelope'}}}}
         "404": {$ref: '#/components/responses/Error'}
+  /api/v1/reviews/{task_id}/document:
+    get:
+      summary: 审查用原文（解析后的文本块与条款树，供审查页左栏展示并按 Finding.locator.block_ids 联动）
+      description: 解析完成后即可获取（任务可能仍在审查中）；解析前返回 409（30006）。每次查看写审计 view_document。
+      parameters: [{$ref: '#/components/parameters/TaskId'}]
+      responses:
+        "200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/DocumentEnvelope'}}}}
+        "404": {$ref: '#/components/responses/Error'}
+        "409": {$ref: '#/components/responses/Error'}
   /api/v1/reviews/{task_id}/annotated.docx:
     get:
       summary: 下载批注版 Word
@@ -254,6 +264,32 @@ components:
               properties:
                 items: {type: array, items: {$ref: '#/components/schemas/Contract'}}
                 total: {type: integer}
+    Block:
+      type: object
+      required: [block_id, type, text, page]
+      properties:
+        block_id: {type: string}
+        type: {type: string, enum: [title, paragraph, table, list_item, header, footer, signature]}
+        text: {type: string}
+        page: {type: integer}
+    Clause:
+      type: object
+      required: [clause_id, number, level, block_ids, children]
+      properties:
+        clause_id: {type: string}
+        number: {type: string}
+        title: {type: [string, "null"]}
+        level: {type: integer}
+        block_ids: {type: array, items: {type: string}}
+        children: {type: array, items: {$ref: '#/components/schemas/Clause'}}
+    Document:
+      type: object
+      required: [blocks, clauses]
+      properties:
+        blocks: {type: array, items: {$ref: '#/components/schemas/Block'}}
+        clauses: {type: array, items: {$ref: '#/components/schemas/Clause'}}
+    DocumentEnvelope:
+      allOf: [{$ref: '#/components/schemas/Envelope'}, {type: object, properties: {data: {$ref: '#/components/schemas/Document'}}}]
     TaskEnvelope:
       allOf: [{$ref: '#/components/schemas/Envelope'}, {type: object, properties: {data: {$ref: '#/components/schemas/ReviewTask'}}}]
     FindingListEnvelope:

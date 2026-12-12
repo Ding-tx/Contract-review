@@ -149,6 +149,11 @@ class MemoryContracts:
     async def add(self, contract: Contract) -> Contract:
         raise NotImplementedError
 
+    async def list(
+        self, tenant_id: uuid.UUID, *, page: int, page_size: int, keyword: str | None = None
+    ) -> tuple[list[Contract], int]:
+        raise NotImplementedError
+
 
 class MemoryTasks:
     def __init__(self) -> None:

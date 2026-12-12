@@ -6,6 +6,7 @@ import hashlib
 from pathlib import PurePath
 from uuid import UUID
 
+from adp_core.errors import NOT_FOUND, AppError
 from adp_core.ids import uuid7
 from adp_core.logging import get_logger
 
@@ -112,6 +113,22 @@ class ContractService:
             page_count=info.page_count,
         )
         return saved
+
+    async def list(
+        self, actor: Actor, *, page: int = 1, page_size: int = 20, keyword: str | None = None
+    ) -> tuple[list[Contract], int]:
+        """本租户合同列表。"""
+        return await self.repo.list(
+            actor.tenant_id, page=page, page_size=page_size, keyword=(keyword or "").strip() or None
+        )
+
+    async def get(self, actor: Actor, contract_id: UUID) -> Contract:
+        """合同详情；跨租户或不存在 404。写审计 ``view_contract``。"""
+        contract = await self.repo.get(actor.tenant_id, contract_id)
+        if contract is None:
+            raise AppError(NOT_FOUND, "合同不存在")
+        await self._audit(actor, "view_contract", contract_id)
+        return contract
 
     async def _audit(self, actor: Actor, action: str, target_id: UUID) -> None:
         await self.audit.record(

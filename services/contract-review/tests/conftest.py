@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from adp_core.auth import UserRecord, hash_password
 from adp_core.fastapi import ReadinessCheck
+from adp_core.logging import configure_logging
 from adp_core.storage import InMemoryStorage
 from contract_review.settings import Settings
 from pydantic import SecretStr
@@ -47,6 +48,16 @@ def _make_user(
         role=role,
         is_active=True,
     )
+
+
+@pytest.fixture(autouse=True)
+def _fresh_logging() -> None:
+    """每个测试开始时让日志写到当前的 sys.stdout。
+
+    捕获日志的测试（如 UC10 用 capfd）把 structlog 绑定到了临时流，测试结束后该流被关闭；
+    不重置的话，后续测试在 create_app 之前写的日志会报 "I/O operation on closed file"。
+    """
+    configure_logging("contract-review-test")
 
 
 @pytest.fixture

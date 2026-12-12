@@ -1,8 +1,8 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 1 / M4（导出与接口）第一批完成：CR-20～CR-23 已完成，待 PR 合并；M3（CR-14～CR-19）已合并（PR 11）
-- 下一个任务：CR-24（性能测试），之后 CR-25（前端审查页）、CR-26（交付文档）
+- 当前阶段 / 里程碑：阶段 1 / M4 开发完成：CR-24～CR-26 已完成，待 PR 合并；M4 第一批（CR-20～CR-23）已合并（PR 12）。TASKS 中阶段 1 的任务已全部完成
+- 下一个任务：无未完成任务。剩余工作是下方"待验证 / 待人工验收"清单（需要真实模型、GPU 与人工），以及人工决定后的后续任务（回调内网限制、账号管理界面、保留期自动清理）
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
   - 待验证：仓库 Dockerfile 原样构建（云端沙箱拉不到 ghcr.io 的 uv 镜像、访问不了 deb.debian.org，只用临时 Dockerfile 验证过，见 CR-01；main CI 不构建应用镜像）。请在你的机器执行 `make up PROFILE=app` 确认
@@ -17,6 +17,8 @@
   - 待验证：审查 workflow 端到端（CR-18）真实模型下的耗时与效果（UC1 / UC7 在真实 worker 上复核：任务执行中 `docker kill` worker 后重启，应从中断节点续跑）
   - 待人工决定（不阻塞）：回调地址是否限制内网（CR-22）。目前 `callback_url` 只校验为 http(s) URL、不跟随重定向，可指向内网地址（SSRF 风险）。可选：加域名 / 网段白名单配置，或只允许公网地址。决定后写入"人工决定"
   - 待人工验收：UC10 日志脱敏（CR-23）在真实容器上复核。`make up PROFILE=app` 跑完 UC1 后执行 `docker compose logs`，确认不含合同正文中任意连续 20 字（自动化测试已覆盖 API 与 worker 进程内日志）
+  - 待人工验收：AC1 性能（CR-24）。在 2×4090 + Qwen3-32B AWQ 环境 `make up PROFILE=app` 后执行 `uv run python scripts/perf_contract.py --password <管理员密码>`（5 个 20 页任务并发），P95 ≤ 300 秒为通过，结果与 GPU 型号写本文件
+  - 待人工验收：审查页（CR-25）。`make up PROFILE=app` 后浏览器打开 `http://<主机>:8180`，用管理员账号登录，上传样例合同走一遍：列表状态刷新、左右联动、采纳 / 驳回 / 修改、下载批注版
   - 人工事项（并行，不阻塞）：审核 `evals/contract-review/findings.jsonl` 的 67 条 AI 起草金标准，审核通过的记录把 `reviewed` 改为 `true`（生成器重新生成时会保留）
 - 评测最新结果：segmentation.f1 = 1.000（24 份，2026-12-12，≥ 0.95 ✅）；law_search recall@5 = 0.975、mrr@10 = 0.828（40 条，开发语料，2026-12-12 ✅）；classify 待模型端点；findings / citation 已接入（CR-19），待模型端点
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 8 类均为 2025.06（purchase 原 5 项 + AI 起草）
@@ -697,3 +699,58 @@
 - 开 PR 前自审（日志与审计属数据处理）：异常类型名与栈帧位置不含数据；审计只记 id 与动作；查看审计在读取后提交，不影响返回内容。
 - 新增依赖 / 配置：无
 - 下一步：M4 第一批开 PR；之后 CR-24（性能测试）
+
+## 2026-12-12 · PR 12（M4 第一批）合并
+- PR 12 的 lint / test-fast / contract-test 通过后合并（集成 job 按 CI 配置只在 main 上跑）
+
+## 2026-12-12 · CR-24 性能测试脚本
+- 状态：完成（AC1 正式结论待 2×4090 复测）
+- 改动：`scripts/perf_contract.py`（新增）；`services/contract-review/tests/unit/test_perf_script.py`（新增）
+- 设计要点：评测样例都只有 1～2 页，脚本以 purchase-001.docx 为底稿，在"其他"条款前插入 18 条虚构补充条款并分页（LibreOffice 渲染 20 页，`--save-sample` 可导出查看），"其他"条款顺延编号；每个任务追加随机编号避免上传去重。经 API 登录 → 上传 → 创建任务 → 轮询，耗时从上传开始计到终态；P50 / P95 用最近秩法；任一任务未成功或 P95 > `--p95-limit`（默认 300 秒）退出码为 1。
+- 测试：百分位、样例条款编号与分页数、中文数字、MockTransport 驱动的 5 任务并发流程（样例互不相同）、超时、CLI 导出样例
+- 验证：`make lint` ✅；新增单测 8 passed；本机实跑一次（见下）
+- 当前环境结果：云端沙箱，CPU only，无模型端点，MinerU mock。本机运行中的 app 容器是 2026-12-11 构建的早期镜像（审查节点为空实现，云端拉不到 ghcr.io 无法重建），5 个任务全部 succeeded，P50 = P95 = 2.3 秒，只证明脚本流程可用，不代表真实审查耗时
+- 完成标准逐条：并发 5 个 20 页任务并输出 P50 / P95 ✅ · 当前环境结果写 PROGRESS 并注明环境 ✅ · AC1 正式结论写入待人工验收清单 ✅
+- 新增依赖 / 配置：无（httpx、python-docx 已在 workspace 中）
+- 下一步：CR-25（前端审查页）
+
+## 2026-12-12 · CR-25 审查页（第 1 步：后端接口）
+- 状态：进行中（后端接口完成并提交；前端 web/ 与 compose 在第 2 步）
+- 改动：契约先改（`GET /reviews/{task_id}/document` 与 Block / Clause / Document schema；合同列表、详情补说明）；`domain/contracts.py`（`list`、`get` 写审计 `view_contract`）；`domain/results.py`（`document` 写审计 `view_document`）；`domain/ports.py`（`ContractRepo.list`）；`domain/models.py`（`ReviewTask.parsed_ref`）；`infra/repo_sqlalchemy.py`（`SqlContractRepo.list`，关键字中 `%` `_` `\` 转义后 ILIKE）；`api/routes_contracts.py`、`api/routes_reviews.py`、`api/schemas.py`；`scripts/contract_test.py` 支持自引用 schema（条款树 children 引用自身时原实现无限递归）；技术设计 §11
+- 设计要点：审查页左栏需要原文，原接口里没有；拆成单独的 document 接口（按任务取，和意见的 locator.block_ids 同源），只返回块 ID、类型、文本、页码与条款结构；合同详情不再返回条款树（契约描述原本写了"含条款树"，但 Contract schema 从未定义该字段），改为指向 document 接口
+- 测试：上传用例单测新增列表（租户隔离、关键字、分页）与详情审计；结果单测新增 document（解析前 409、审计、跨租户 404）；`test_ops_scripts` 新增自引用 schema 比较；`test_review_integration` 新增列表 / 详情 / 原文接口集成测试（块 ID 覆盖意见定位、关键字通配符按字面匹配、审计）；`test_contract_routes` 三个接口移出"未实现"
+- 验证：`make lint` ✅；`make contract-test` ✅；单测 313 passed；集成测试通过
+- 开 PR 前自审（新增读接口涉及合同数据）：全部按租户查询；document 不返回 bbox 与条款正文副本；查看写审计；日志只记 id
+- 下一步：CR-25 第 2 步（web/：Vite + React + TS，nginx 托管，compose 新增 contract-review-web）
+
+## 2026-12-12 · CR-25 审查页（第 2 步：web/ 前端）
+- 状态：进行中（前端完成并提交；镜像、compose 与 CI 在第 3 步）
+- 改动：新增 `web/`（Vite 8 + React 19 + TypeScript 5.9 + ESLint 10，`package-lock.json` 锁定版本）；`src/api/schema.d.ts` 由 openapi-typescript 从契约生成；页面：登录、合同列表（上传即建任务、搜索、进行中自动刷新）、审查详情（左原文 / 右意见联动、风险过滤、采纳 / 驳回 / 修改、取消、下载）
+- 设计要点：不引入路由和状态库（hash 路由 + useState，依赖最少）；意见定位优先 `locator.block_ids`，没有时按 quote 在原文块中查找（Agent 未给条款的意见也能定位）；解析完成前不请求原文；JWT 存 sessionStorage；文本只走 React 文本节点；下载文件名用 ASCII（无头 Chromium 会把中文文件名替换为 "download"）
+- 新增依赖（前端，均为构建期）：react / react-dom 19.3.1；vite 8.4.2、@vitejs/plugin-react 6.3.1；typescript 5.9.3（openapi-typescript 与 typescript-eslint 尚不支持 TS 7）；eslint 10.17.0、typescript-eslint 8.75.0、eslint-plugin-react-hooks 7.1.1、@eslint/js、globals；openapi-typescript 7.13.0；vitest 5.1.2；@types/*。理由：人工决定"Vite + React + TS"的最小集合
+- 验证：`npm run build` ✅；`npm run lint` ✅（0 warning）；`npm test` 4 passed；本机联调：当前代码的 API（uvicorn）+ vite dev server + Playwright 走完登录 → 上传 → 审查（FakeLLM 执行 workflow）→ 意见与原文高亮联动 → 采纳 → 过滤 → 下载（docx）→ 列表，浏览器控制台无错误
+- 下一步：CR-25 第 3 步（deploy/Dockerfile.web、nginx 配置、compose 服务 contract-review-web 健康检查、CI 增加前端 job），之后 CR-26
+
+## 2026-12-12 · CR-25 审查页（第 3 步：镜像、compose、CI）
+- 状态：完成（CR-25 全部完成）
+- 改动：`deploy/Dockerfile.web`、`deploy/web/nginx.conf`（新增）；`deploy/docker-compose.yml` 新增 `contract-review-web`（8180:8080，依赖 API healthy，wget `/healthz` 健康检查）；CI 新增 web job（`npm ci`、`check:api` 校验生成类型与契约一致、lint、test、build、镜像构建）；`.pre-commit-config.yaml` 的 end-of-file-fixer 排除生成文件 `web/src/api/schema.d.ts`（否则 check:api 永远不一致）；架构总览服务清单、技术设计 §11
+- 验证：`npm run build` / `lint` / `test` / `check:api` ✅；`check_compose.py` ✅；`docker compose --profile app config` 含 contract-review-web ✅；本机用临时 Dockerfile（拷贝本地 dist，nginx 阶段与仓库一致）构建镜像，在 compose 中 `up --no-build contract-review-web` 后状态 healthy，容器 uid 101，安全头生效，经 8180 反向代理登录 API 成功
+- 坑：云端沙箱的 docker build 容器内没有代理，`npm ci` 卡死（"Exit handler never called"），与 CR-01 构建 Python 镜像的情况相同；仓库 Dockerfile.web 原样构建交给 CI 的 web job 验证
+- 完成标准逐条：登录、上传、任务列表、左右分栏联动、采纳 / 驳回、下载 ✅ · `npm run build` 与 `npm run lint` 通过 ✅ · compose 中 healthy ✅
+- 开 PR 前自审（前端涉及认证与合同数据）：token 只放 sessionStorage，401 时清除并回到登录页；合同文本只作 React 文本节点渲染（无 innerHTML）；CSP 禁止外部脚本与被嵌入；同源代理不开 CORS
+- 下一步：CR-26（交付文档）
+
+## 2026-12-12 · CR-26 交付文档
+- 状态：完成
+- 改动：`docs/delivery/运维手册.md`、`docs/delivery/接口说明.md`（新增）
+- 内容：运维手册含机器要求、首次部署、必改配置、服务端口、日常操作、备份、账号（SQL 增加账号）、法规库更新、清单更新、常见故障处理（按错误码与现象）、数据保留与审计；接口说明含约定、典型流程（curl 示例）、接口一览、任务状态、Finding 字段、回调与验签示例、错误码、法规检索 MCP
+- 核对：文档中的命令与字段逐项对照代码与契约；账号 SQL 在本机数据库实测（auth.users 的 is_active 无数据库默认值，必须显式写 true；argon2id 哈希含 `$`，改用带引号的 heredoc），插入后经 API 登录成功并删除测试账号
+- 发现的现状限制（已写入文档"当前版本"说明，作为后续任务候选）：没有账号管理界面与接口；`CR_RETENTION_DAYS` 只有配置，自动清理任务未实现
+- 完成标准逐条：部署 ✅ · 法规库更新 ✅ · 清单更新 ✅ · 常见故障处理 ✅
+- 新增依赖 / 配置：无
+- 下一步：M4 第二批开 PR
+
+## 2026-12-12 · M4 第二批收尾验证
+- `make lint` ✅；`make contract-test` ✅；`make test`（含集成）492 passed、2 skipped ✅；web：build / lint / test / check:api ✅
+- 修复：UC10 测试用 capfd 采集日志，结束后 structlog 仍绑定在已关闭的流上，排在它后面、且在 create_app 之前写日志的集成测试报 "I/O operation on closed file"（单独跑不出现）。`tests/conftest.py` 加 autouse fixture，每个测试开始时把日志重新指向当前 stdout
+- 说明：`make test` 中的 2 个 skipped 是 `test_contract_routes` 里"未实现接口返回 501"的参数化用例：契约中的接口已全部实现，参数集为空，pytest 自动标为 skipped，不是新增的跳过

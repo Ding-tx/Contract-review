@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from adp_core.errors import INVALID_ARGUMENT, NOT_FOUND, AppError
@@ -94,6 +95,18 @@ class ResultService:
         await self.uow.commit()
         _log.info("annotated_downloaded", task_id=str(task_id))
         return AnnotatedFile(data, f"批注版-{task_id}.docx")
+
+    async def document(self, actor: Actor, task_id: UUID) -> dict[str, Any]:
+        """解析后的原文（blocks + clauses）；解析前 409（30006）。写审计 ``view_document``。"""
+        task = await self.tasks.get(actor.tenant_id, task_id)
+        if task is None:
+            raise AppError(NOT_FOUND, "任务不存在")
+        if not task.parsed_ref:
+            raise AppError(TASK_NOT_FINISHED, "合同尚未解析完成")
+        data: dict[str, Any] = json.loads(await self.files.get(task.parsed_ref))
+        await self._audit(actor, "view_document", task_id)
+        await self.uow.commit()
+        return data
 
     async def list_findings(
         self, actor: Actor, task_id: UUID, risk_level: str | None = None

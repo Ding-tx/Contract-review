@@ -1,4 +1,4 @@
-# CI（TASKS SK-14）：PR 上跑 lint、test-fast、contract-test；main 分支额外起 infra 跑 make test。
+# CI（TASKS SK-14）：PR 上跑 lint、test-fast、contract-test 与前端（CR-25）；main 分支额外起 infra 跑 make test。
 name: ci
 
 on:
@@ -42,6 +42,30 @@ jobs:
           uv run python scripts/check_compose.py
           cp .env.example .env
           docker compose -f deploy/docker-compose.yml --env-file .env --profile all config -q
+
+  web:
+    name: web build / lint / test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: API 类型与契约一致
+        run: npm run check:api
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: 镜像构建
+        working-directory: .
+        run: docker build -f deploy/Dockerfile.web -t contract-review-web:ci .
 
   integration:
     name: make test（infra）

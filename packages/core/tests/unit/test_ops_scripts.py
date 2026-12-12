@@ -286,3 +286,22 @@ def test_check_compose_detects_root_and_missing_healthcheck(tmp_path: Path) -> N
         "api：自建镜像以 root 运行（compose 与 Dockerfile 都没指定非 root）",
         "worker：长期运行服务缺少 healthcheck",
     ]
+
+
+def test_contract_compare_handles_self_referencing_schema() -> None:
+    node = {
+        "type": "object",
+        "required": ["id", "children"],
+        "properties": {
+            "id": {"type": "string"},
+            "children": {"type": "array", "items": {"$ref": "#/components/schemas/Node"}},
+        },
+    }
+    doc = {"components": {"schemas": {"Node": node}}}
+    ref = {"$ref": "#/components/schemas/Node"}
+    assert contract_test.compare_schema("n", ref, ref, doc, doc) == []
+    broken = {
+        "components": {"schemas": {"Node": {**node, "properties": {"id": {"type": "integer"}}}}}
+    }
+    problems = contract_test.compare_schema("n", ref, ref, doc, broken)
+    assert any("children" in p for p in problems) and any("类型不一致" in p for p in problems)

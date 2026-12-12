@@ -70,6 +70,7 @@ class ReviewTask:
     created_at: datetime | None = None
     started_at: datetime | None = None
     finished_at: datetime | None = None
+    parsed_ref: str | None = None
 
 
 @dataclass(frozen=True)

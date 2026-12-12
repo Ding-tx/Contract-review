@@ -72,9 +72,18 @@ def compare_schema(
     got: dict[str, Any],
     want_doc: dict[str, Any],
     got_doc: dict[str, Any],
+    seen: frozenset[str] = frozenset(),
 ) -> list[str]:
-    """契约 required 字段必须在实现中存在且类型一致；对象与数组元素递归比较。"""
+    """契约 required 字段必须在实现中存在且类型一致；对象与数组元素递归比较。
+
+    ``seen`` 记录当前路径上已展开的契约 ``$ref``，自引用的 schema（如条款树）只比较一层。
+    """
     problems: list[str] = []
+    ref = want.get("$ref") if isinstance(want, dict) else None
+    if ref:
+        if ref in seen:
+            return problems
+        seen = seen | {ref}
     w, g = _object_branch(want, want_doc), _object_branch(got, got_doc)
     want_props, got_props = w.get("properties", {}), g.get("properties", {})
     required = set(w.get("required", []))
@@ -89,7 +98,7 @@ def compare_schema(
             continue
         if "object" in wt:
             problems += compare_schema(
-                f"{where}.{field}", want_props[field], got_props[field], want_doc, got_doc
+                f"{where}.{field}", want_props[field], got_props[field], want_doc, got_doc, seen
             )
         if "array" in wt:
             wi = resolve(want_props[field], want_doc).get("items", {})
@@ -98,7 +107,7 @@ def compare_schema(
                 for sub in resolve(got_props[field], got_doc).get("anyOf", []):
                     gi = resolve(sub, got_doc).get("items", gi)
             if wi:
-                problems += compare_schema(f"{where}.{field}[]", wi, gi, want_doc, got_doc)
+                problems += compare_schema(f"{where}.{field}[]", wi, gi, want_doc, got_doc, seen)
     return problems
 
 
