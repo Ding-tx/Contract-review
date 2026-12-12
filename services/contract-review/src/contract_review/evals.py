@@ -7,6 +7,8 @@
   没有配置端点时每个样例报错、准确率为 0。
 - findings：风险召回 / 精确率 / 等级一致率，按 ``reviewed`` 区分金标准是否经人工审核。
   审查 workflow 由 CR-18 / CR-19 接入，接入前每个样例报"未实现"。
+- law_search：法规检索 Recall@5、MRR@10。经 MCP 调 ``search_law``（``CR_MCP_LAW_URL`` /
+  ``CR_MCP_LAW_TOKEN``），需要先起 mcp-law-search 并导入法规库。
 
 报告按 ``tags``（合同类型、docx / pdf / scanned）分组。
 """
@@ -18,8 +20,9 @@ from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from adp_eval_kit import CaseResult, Metric, Subset, accuracy, register
+from adp_eval_kit import CaseResult, Metric, Subset, accuracy, mrr_at_k, recall_at_k, register
 from adp_llm import Gateway
+from adp_mcp_kit import McpClient
 
 from contract_review.domain.classify import classify_contract
 from contract_review.domain.parsing.pipeline import Structured, structure
@@ -145,6 +148,39 @@ async def model_classify_target(case: dict[str, Any]) -> dict[str, Any]:
     return await make_classify_target(_model_classifier())(case)
 
 
+# ---------------------------------------------------------------- law_search
+
+LawSearch = Callable[[str, int], Awaitable[list[dict[str, Any]]]]
+LAW_SEARCH_TOP_K = 10
+
+
+def article_id(item: dict[str, Any]) -> str:
+    """法条标识：``law_id#article_no``（评测集 expected 与 search_law 结果共用）。"""
+    return f"{item['law_id']}#{item['article_no']}"
+
+
+def make_law_search_target(
+    search: LawSearch,
+) -> Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]:
+    """把"查询 → 结果列表"的检索函数包装成评测 target（输出 ``ranked``）。"""
+
+    async def target(case: dict[str, Any]) -> dict[str, Any]:
+        results = await search(case["query"], LAW_SEARCH_TOP_K)
+        return {"ranked": [{"law_id": r["law_id"], "article_no": r["article_no"]} for r in results]}
+
+    return target
+
+
+async def _mcp_search(query: str, top_k: int) -> list[dict[str, Any]]:
+    settings = Settings()
+    client = McpClient(settings.mcp_law_url, settings.mcp_law_token.get_secret_value())
+    out = await client.call("search_law", {"query": query, "top_k": top_k})
+    return list(out["results"])
+
+
+mcp_law_search_target = make_law_search_target(_mcp_search)
+
+
 # ---------------------------------------------------------------- findings
 
 
@@ -209,6 +245,7 @@ def subsets(
     *,
     classify_target: Callable[[dict[str, Any]], Any] | None = None,
     findings_target: Callable[[dict[str, Any]], Any] | None = None,
+    law_search_target: Callable[[dict[str, Any]], Any] | None = None,
 ) -> list[Subset]:
     """构造子集；后续任务接入真实 target 时传入。"""
     return [
@@ -232,6 +269,13 @@ def subsets(
             target=findings_target or _not_implemented("审查 workflow（CR-18）"),
             metrics=[FINDINGS_METRICS],
             group_by=["reviewed", "tags"],
+        ),
+        Subset(
+            name="law_search",
+            dataset=f"{DATA_DIR}/law_search.jsonl",
+            target=law_search_target or mcp_law_search_target,
+            metrics=[recall_at_k(5, article_id), mrr_at_k(10, article_id)],
+            group_by=["tags"],
         ),
     ]
 

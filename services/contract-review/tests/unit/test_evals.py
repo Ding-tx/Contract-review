@@ -15,7 +15,7 @@ def _result(case: dict[str, Any], output: dict[str, Any] | None = None) -> CaseR
 
 def test_subsets_registered() -> None:
     names = [s.name for s in evals.subsets()]
-    assert names == ["segmentation", "classify", "findings"]
+    assert names == ["segmentation", "classify", "findings", "law_search"]
     findings = evals.subsets()[2]
     assert "reviewed" in findings.group_by
 
@@ -153,3 +153,36 @@ def test_findings_scores_failed_case() -> None:
     scores = evals.FINDINGS_METRICS([_result({"gold": GOLD})])
     assert scores["recall"] == 0.0
     assert scores["precision"] == 0.0
+
+
+async def test_law_search_target_and_metrics() -> None:
+    corpus = {"违约金": [("civil-code-2020", "577"), ("civil-code-2020", "585")]}
+
+    async def search(query: str, top_k: int) -> list[dict[str, Any]]:
+        assert top_k == evals.LAW_SEARCH_TOP_K
+        hits = corpus.get(query, [])
+        return [{"law_id": law, "article_no": no, "score": 1.0} for law, no in hits]
+
+    target = evals.make_law_search_target(search)
+    hit_case = {"query": "违约金", "expected": [{"law_id": "civil-code-2020", "article_no": "585"}]}
+    miss_case = {"query": "租赁", "expected": [{"law_id": "civil-code-2020", "article_no": "705"}]}
+    results = [
+        _result(hit_case, await target(hit_case)),
+        _result(miss_case, await target(miss_case)),
+    ]
+    subset = {s.name: s for s in evals.subsets()}["law_search"]
+    scores: dict[str, float] = {}
+    for metric in subset.metrics:
+        scores |= metric.fn(results)
+    assert scores == {"recall@5": 0.5, "mrr@10": 0.25}
+    assert subset.target is evals.mcp_law_search_target
+
+
+def test_law_search_dataset_size() -> None:
+    import json
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[4] / "evals" / "contract-review" / "law_search.jsonl"
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    assert len(rows) >= 40
+    assert all(r["expected"] and r["query"] for r in rows)
