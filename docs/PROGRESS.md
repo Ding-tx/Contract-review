@@ -1,8 +1,8 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 1 / M3（审查 workflow）进行中：CR-10～CR-13 已完成，待 PR 合并；M2 已合并（PR 9）
-- 下一个任务：CR-14（混合检索）
+- 当前阶段 / 里程碑：阶段 1 / M3（审查 workflow）开发完成：CR-14～CR-19 已完成，待 PR 合并；CR-10～CR-13 已合并（PR 10，合并后 main CI 全绿）
+- 下一个任务：CR-20（批注版 Word 导出，M4）
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
   - 待验证：仓库 Dockerfile 原样构建（云端沙箱拉不到 ghcr.io 的 uv 镜像、访问不了 deb.debian.org，只用临时 Dockerfile 验证过，见 CR-01；main CI 不构建应用镜像）。请在你的机器执行 `make up PROFILE=app` 确认
@@ -11,8 +11,12 @@
   - 待验证：classify 真实模型准确率 ≥ 0.92（CR-10）。配置 `ADP_LLM_ENDPOINTS` 的 chat-fast 后执行 `make eval P=contract-review SUBSET=classify`，结果写本文件
   - 需要你提供：完整法规文本（CR-13）。按 `deploy/seed/law-kb/README.md` 整理为 `laws/<law_id>.md` 后执行 `make seed S=law-kb`；配置 embed（bge-m3）端点后重跑一次生成向量
   - 需要你审定：8 份审查清单（CR-12，`deploy/seed/contract-review/checklists/`）为 AI 起草的开发用版本，每类 5 到 6 项，请法务主管提供或审定正式清单后重新 `make seed S=contract-review`
+  - 待验证：法规检索在完整法规库上的 law_search 评测（CR-14）。放入完整法规、配置 embed / rerank 端点并重新导入后执行 `make eval P=contract-review SUBSET=law_search`（需 `CR_MCP_LAW_URL` 指向 mcp-law-search），按真实语料补充难例
+  - 待人工验收：UC9 MCP 复用（CR-15）。`make up PROFILE=app` 后用 MCP Inspector（`npx @modelcontextprotocol/inspector`）以 Streamable HTTP 连接 `http://<主机>:8201/mcp`，Header `Authorization: Bearer <MCPLAW_TOKENS 中的一个>`，调 `search_law`（query="违约金过高"），应返回《民法典》第585条
+  - 待验证：findings / citation 真实模型评测（CR-19）。配置 `ADP_LLM_ENDPOINTS` 的 chat-main、chat-fast，起 mcp-law-search 并导入法规后执行 `make eval P=contract-review SUBSET=findings` 和 `SUBSET=citation`，结果写本文件；未达 baseline 时拆调优任务 CR-19a…
+  - 待验证：审查 workflow 端到端（CR-18）真实模型下的耗时与效果（UC1 / UC7 在真实 worker 上复核：任务执行中 `docker kill` worker 后重启，应从中断节点续跑）
   - 人工事项（并行，不阻塞）：审核 `evals/contract-review/findings.jsonl` 的 67 条 AI 起草金标准，审核通过的记录把 `reviewed` 改为 `true`（生成器重新生成时会保留）
-- 评测最新结果：segmentation.f1 = 1.000（24 份，2026-12-12，≥ 0.95 ✅）；classify 待模型端点；findings 待 CR-18 / CR-19 接入
+- 评测最新结果：segmentation.f1 = 1.000（24 份，2026-12-12，≥ 0.95 ✅）；law_search recall@5 = 0.975、mrr@10 = 0.828（40 条，开发语料，2026-12-12 ✅）；classify 待模型端点；findings / citation 已接入（CR-19），待模型端点
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 8 类均为 2025.06（purchase 原 5 项 + AI 起草）
 
 ## 人工决定（只由人填写；AI 遇到【需人工确认】先查这里）
@@ -556,3 +560,92 @@
   3. 无法获取完整法规文本：云端网络不允许访问国家法律法规数据库，按 README 用 fixture 完成，待放入的文件已写入 README 与待验证清单 ✅
 - 新增依赖：jieba 0.42.1（mcp-law-search，法规 BM25 预分词，已在 01-架构总览 依赖表中；无类型标注，mypy 中与 celery 一样 ignore_missing_imports）；alembic（mcp-law-search 迁移，与 contract-review 同版本线）
 - 下一步：CR-14（混合检索）
+
+## 2026-12-12 · PR 10（M3 第一批）合并后 main CI
+- main CI run 48938511354（head 28b8c88）两个 job 均通过：lint / test-fast / contract-test ✅，make test（infra）✅
+
+## 2026-12-12 · CR-14 混合检索
+- 状态：完成（评测用开发语料达标；完整法规库上的 Recall@5 待重跑，见待验证清单）
+- 改动：`services/mcp-law-search/src/mcp_law_search/index/hybrid.py`（`HybridSearcher`、`rrf`、`to_tsquery`）；`evals/contract-review/law_search.jsonl` 由 5 条扩充到 40 条；`contract_review/evals.py` 注册 law_search 子集（经 MCP 调 `search_law`，指标 recall@5 / mrr@10）；测试 `tests/unit/test_hybrid.py`、`tests/integration/test_hybrid_integration.py`、`contract-review/tests/unit/test_evals.py`（子集列表加 law_search，新增 target / 指标用例）
+- 设计要点：
+  - BM25：jieba 分词 OR 连接 → `to_tsquery('simple')`，`ts_rank_cd` 排序；SQL 全为字面量，查询只经绑定参数。
+  - 向量：pgvector 余弦距离；两路各取 50 候选，RRF（k=60）融合，前 20 条 rerank 后截取 top_k。
+  - 降级：embed / rerank 未配置或调用失败（AppError）时跳过该路，检索不报错。
+  - 过滤：默认只返回现行有效；`include_invalid`、`levels` 过滤在 SQL 内完成。
+- 验证：
+  - `make lint` ✅；`make test-fast` ✅；mcp-law-search 全部测试（含集成）43 passed
+  - 评测：本机起 mcp-law-search（只有 BM25，embed 端点为占位地址），`make eval P=contract-review SUBSET=law_search`：recall@5 = 0.975、mrr@10 = 0.828（40 条，≥ 0.85 / 0.70 ✅）
+- 完成标准逐条：BM25 + 向量 RRF + rerank ✅（向量与 rerank 用 FakeLLM 在集成测试中走通）· law_search Recall@5 ≥ 0.85 ✅（开发语料只有 11 条，偏乐观；放入完整法规并配置 bge-m3 / reranker 后须重跑，已写入待验证清单）
+- 坑：本机 `make up PROFILE=infra` 还会留着旧的 mcp-law-search 容器占用 8201，手动起新代码要换端口（评测时用 8211）。
+- 新增依赖 / 配置：无（评测复用 `CR_MCP_LAW_URL` / `CR_MCP_LAW_TOKEN`）
+- 下一步：CR-15
+
+## 2026-12-12 · CR-15 MCP Server 封装
+- 状态：完成
+- 改动：`services/mcp-law-search/src/mcp_law_search/{service.py,tools.py,main.py}`；迁移 `0002_laws_replaced_by.py`（`law_kb.laws.replaced_by`，可 downgrade），切分器与导入器读写 `replaced_by`，fixture《合同法》补 `replaced_by`，`deploy/seed/law-kb/README.md` 与 `docs/design/数据模型.md` 同步；`docs/design/技术设计.md` 目录树与 §5 按实现更新（没有单独的 server.py，Server 在 `main.create_mcp` 中创建）
+- 设计要点：
+  - `create_mcp()` 改回 strict=True（工具签名与契约不一致时启动失败）；无参数调用时按 Settings 组装服务，供 `make contract-test` 使用。
+  - 4 个工具：`search_law`（query 2～500 字、top_k 1～`MCPLAW_TOP_K_MAX`、levels 限 4 种）、`get_article`（article_no 形如 `585` / `133-1`，找不到返回 `found=false`）、`check_validity`（最多 50 条，法规名归一化后匹配，未收录返回"未收录"，已废止带 `replaced_by`）、`list_sources`。参数错误抛 10001，经 kit 转成 MCP 错误。
+  - Bearer 鉴权与审计日志由 `adp_mcp_kit` 中间件提供（SK-10 已测），本任务的测试覆盖错误 token 被拒。
+- 测试：`test_skeleton.py` 中"占位工具返回 10010"的用例随占位工具一起删除，由 `tests/unit/test_law_tools.py`（经 McpClient + ASGITransport 调 4 个工具、strict 启动、错误 token、参数校验）和 `tests/integration/test_law_tools_integration.py`（真实 PG：检索、取条文、效力核验、列表）替代，不是放宽测试。
+- 验证：`make lint` ✅；`make contract-test` ✅；`make test-fast` ✅；mcp-law-search 全部测试 43 passed；本机 `python -m mcp_law_search.migrate` 升级到 0002、`make seed S=law-kb` 连续两次成功
+- 完成标准逐条：strict=True ✅ · 4 个工具与 Schema 一致 ✅ · Bearer 鉴权 ✅ · 审计日志 ✅ · UC9 的 MCP Inspector 步骤写入待人工验收清单 ✅
+- 新增依赖 / 配置 / 表字段：`law_kb.laws.replaced_by`（迁移 0002）；无新依赖
+- 下一步：CR-16（单点审查 Agent）
+
+## 2026-12-12 · CR-16 单点审查 Agent
+- 状态：完成
+- 改动：`domain/review/agent.py`（`ReviewAgent`、`AgentStep`、`AgentConclusion`、`ToolCallRecord`、`AgentRun`）；`domain/ports.py` 新增 `LawTools` Protocol 与 `LawToolError`；`infra/mcp_law_client.py`（`McpLawClient`）；`prompts/agent_system.v1.jinja2`；`settings.py` 与 `.env.example` 的 `CR_PROMPT_VERSIONS` 默认值加入 agent_system；测试 `tests/unit/test_agent.py`；技术设计 §3.5 补实现说明
+- 设计要点：
+  - 自建循环、每步结构化 JSON（不依赖原生 tool calling），每步都走 Gateway 的 Schema 校验与重试；最多 6 次工具调用，用完后要求直接给出当前最佳结论。
+  - 5 个工具：search_law / get_article（MCP）、get_clause / search_contract（本合同，按字二元组重合打分）/ get_standard_clause（标准条款库未建，未配置时返回未找到）。
+  - 工具调用记录（含工具返回的法条）保存在 `AgentRun.tool_calls`，CR-18 存入 workflow 状态；结论里的法规标题与效力以工具结果为准，未出现过的标"未核验"交给 CR-17。
+  - 法规工具失败（含超时）不中断：告诉模型工具不可用、不要编造法条；参数错误回给模型；模型失败时不产出意见（workflow 保留清单结论）。
+  - 日志只记清单项 ID、工具名序列、调用次数，不记参数与结果（可能含合同内容）。
+- 验证：`make lint` ✅；`make test-fast` ✅（418 passed）；新增单测 8 个：检索 → 取法条 → 结论、步数耗尽、法规工具不可用、本地工具与参数错误、模型失败、Schema 校验、MCP 客户端映射与错误转换
+- 完成标准逐条：最多 6 步 ✅ · 工具调用记录保存到状态 ✅（`AgentRun.tool_calls`，CR-18 写入 ReviewState）· fake MCP client 单测覆盖"检索→取法条→给结论"✅ 与"步数耗尽"✅
+- 新增依赖 / 配置：无新依赖；`CR_PROMPT_VERSIONS` 默认值加 `agent_system`
+- 下一步：CR-17（出处校验与汇总）
+
+## 2026-12-12 · CR-17 出处校验与汇总
+- 状态：完成
+- 改动：`domain/review/citation.py`（`ContractText`、`verify_citations`、`check_quote`）、`domain/review/aggregate.py`（`dedupe`、`aggregate`）；测试 `tests/unit/test_citation_aggregate.py`；技术设计 §3.6 补实现说明
+- 设计要点：
+  - 原文引用：NFKC + 去空白 + 小写后，按"所引条款精确 → 全文精确 → 条款模糊 → 全文模糊"查找；命中后 quote 一律换成原文实际文本，模糊阈值 90（rapidfuzz `partial_ratio_alignment`），不足 6 字只认精确；都找不到丢弃并计 `citation_dropped`。
+  - 法规引用：不在本任务工具记录中的删除，意见标 `law_unverified`。
+  - 汇总：只输出 risk / missing；Agent 结论覆盖同项清单初审；同问题同位置去重（取高风险，同级 agent > checklist > rule），条款 / 法规并集；按等级、条款顺序排序；stats 与契约一致。
+  - 日志只记来源与清单项 ID，不记 quote。
+- 验证：`make lint` ✅；`make test-fast` ✅（429 passed）；新增单测 11 个
+- 完成标准逐条：UC5 通过 ✅（`test_uc5_hallucinated_quote_dropped`：quote 不在原文的意见被丢弃，dropped = 1；写入 stats.citation_dropped 在 CR-18 集成测试中再验证）· 法规引用不在工具记录中时被移除并标 law_unverified ✅ · 去重规则单测 ✅
+- 新增依赖 / 配置：无（rapidfuzz 已在 CR-07 引入）
+- 下一步：CR-18（workflow 组装）
+
+## 2026-12-12 · CR-18 workflow 组装与 checkpoint
+- 状态：完成
+- 改动：
+  - `domain/review/nodes.py`（新增：9 个节点实现与 `ReviewDeps`）、`domain/review/workflow.py`（状态字段、`build_review_graph(checkpointer=…)`）、`domain/review/runner.py`（检查点续跑、stats 写回、结束后删除检查点）
+  - `domain/ports.py`：`FileStore.get`、`ReviewStore` Protocol；`infra/repo_sqlalchemy.py`：`SqlReviewStore`（读合同 / 清单，写 parsed_ref、整体替换 findings）
+  - `infra/checkpoint.py`（AsyncPostgresSaver，独立 psycopg 连接，search_path = lg_checkpoint）；迁移 `0003_langgraph_checkpoints.py`（可 downgrade）
+  - `workers/tasks.py`：按 Settings 装配全部依赖（MinerU / mock、Gateway、MCP 法规客户端、`CR_AGENT_MAX_STEPS`、`CR_AGENT_MAX_ITEMS`），支持测试注入
+  - 文档：技术设计 §3.1 / §3.2 补实现说明，数据模型补 lg_checkpoint 与 content_list.json，工程规范版本表补依赖
+- 设计要点：
+  - 大字段不进检查点：content_list 与 blocks + clauses 存 MinIO（`{tenant}/reviews/{task}/…`），状态只放键；意见按来源分键（出处校验需要整体替换）。
+  - 续跑（UC7）：有检查点就从最近完成的节点继续，不重跑 parse、不重置 started_at；Celery 已配 acks_late + reject_on_worker_lost。
+  - 结束后删除检查点（含条款原文），结果以 findings 表为准；最终意见整体替换写库，续跑幂等。
+  - 失败策略：清单缺失只出规则意见；清单审查全部失败 → 任务失败 20004；单项 Agent 失败保留初审结论。
+- 测试：`tests/unit/test_review_nodes.py`（完整图端到端、用户指定类型跳过识别、无清单、清单全部失败、UC7 内存检查点续跑）；`tests/integration/test_review_integration.py` 改为上传样例 docx（原先上传随机 pdf，在 mock 模式下真实 parse 节点会按设计报 30002，原用例只验证空节点图）并注入 FakeLLM / fake MCP，断言更严格（意见入库、排序、UC5、parsed_ref）；新增 UC7 集成测试（真实 PG 检查点，杀掉后续跑）
+- 验证：`make lint` ✅；`make contract-test` ✅；`make test-fast` ✅；`make test`（本机 infra）：451 passed，覆盖率 98%
+- 完成标准逐条：完整状态图跑通 ✅ · PostgresSaver 检查点 ✅ · UC7 集成测试通过 ✅（`test_uc7_resume_after_worker_killed`：checklist_review 中被杀，重新投递后 parse 调用 0 次、任务成功）· 进度按节点更新 ✅
+- 开 PR 前自审（涉及数据处理）：读合同、清单、写意见都限定租户；日志只有 ID、计数和错误码；检查点含条款原文，任务结束即删除；新增 MinIO 中间文件归入 180 天保留清理范围（已写入数据模型 §5，清理任务属后续任务）。
+- 新增依赖：`langgraph-checkpoint-postgres>=3.2.1,<3.3`（技术设计指定的检查点实现；3.3.0 两天前发布且把 orjson 换成新库 meteorjson，出于供应链谨慎暂不跟进）、`psycopg[binary]>=3.2,<4`（该检查点库的驱动，binary 版免装 libpq）
+- 下一步：CR-19（findings 评测）
+
+## 2026-12-12 · CR-19 findings 评测
+- 状态：完成（真实模型评测待验，见待验证清单）
+- 改动：`contract_review/evals.py`：`run_workflow_case`（进程内跑完整 workflow）、`model_findings_target`（真实模型 + 法规 MCP，findings 与 citation 共用结果）、新增 citation 子集与 `pass_rate` / `dropped_ratio_max` 指标；`tests/unit/test_evals.py`；评测与验收 §3 补实现说明
+- 设计要点：匹配与 findings 指标沿用 CR-09 已按 §3 实现的 `finding_matches` / `_findings_scores`；合同类型与立场取自样例，避免把识别错误算进风险召回；报告按 `reviewed`、`tags` 分组。
+- 测试：`test_run_workflow_case_and_metrics`（FakeLLM 跑 purchase-001：清单 / Agent / 规则意见、UC5 丢弃、law_unverified 不计入通过率、findings 与 citation 指标计算）；原 `test_unwired_targets_raise`（断言 findings target 抛"未实现"）随接入删除，改为 `test_findings_and_citation_use_workflow_target`
+- 验证：`make lint` ✅；`make test-fast` ✅（437 passed）；本机 `make eval … SUBSET=findings --limit 2` 能跑通流程，因模型端点为占位地址，每个样例按设计报 20004，指标为 0
+- 完成标准逐条：按 §3 匹配和指标 ✅ · 报告按 tags 分组 ✅ · 真实模型跑一次：云端无模型端点，按规程 §8 写入待验证清单 · 未达 baseline 时拆调优任务：待真实结果出来后执行
+- 新增依赖 / 配置：无
+- 下一步：M3 完成，等待 PR 合并；之后是 M4（CR-20 批注版 Word 导出）

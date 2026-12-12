@@ -5,6 +5,7 @@ issuer: 全国人民代表大会
 promulgated_date: 1999-03-15
 effective_date: 1999-10-01
 validity: 已废止
+replaced_by: 中华人民共和国民法典
 source_url: https://flk.npc.gov.cn
 ---
 <!-- 开发用摘录（CR-13）：《合同法》已于 2021-01-01 随《民法典》施行废止，收录用于 check_validity 与"引用废止法规"提示。入库正式数据前须以官方文本逐字核对。 -->

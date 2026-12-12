@@ -186,29 +186,29 @@
     1. law_kb 迁移；`make seed S=law-kb` 幂等导入
     2. 按条切分（处理"第X条之一"）、生成 tsv 与 embedding
     3. 无法获取完整法规文本时，按 README 用 fixture 完成，并在 PROGRESS 待人工清单中写明需要放入的文件
-- [ ] **CR-14 混合检索**
+- [x] **CR-14 混合检索**
   - 依赖：CR-13
   - 文件范围：`services/mcp-law-search/src/mcp_law_search/index/hybrid.py` 及测试
   - 完成标准：BM25 + 向量 RRF + rerank；law_search 评测 Recall@5 ≥ 0.85
-- [ ] **CR-15 MCP Server 封装**
+- [x] **CR-15 MCP Server 封装**
   - 依赖：CR-14
   - 文件范围：`services/mcp-law-search/src/mcp_law_search/{server.py,tools.py,main.py}`
   - 参考：`contracts/mcp-law-search/mcp-law-search.tools.json`、docs/design/技术设计.md §5
   - 完成标准：strict 改回 True；4 个工具与 Schema 一致（`make contract-test`）；Bearer 鉴权；审计日志；UC9 的 MCP Inspector 步骤写入待人工验收清单
-- [ ] **CR-16 单点审查 Agent**
+- [x] **CR-16 单点审查 Agent**
   - 依赖：CR-12、CR-15
   - 文件范围：`SVC/src/contract_review/domain/review/agent.py`、`SVC/src/contract_review/infra/mcp_law_client.py`、`SVC/src/contract_review/prompts/agent_system.v1.jinja2`
   - 参考：docs/design/技术设计.md §3.5
   - 完成标准：最多 6 步；工具调用记录保存到状态；用 fake MCP client 的单测覆盖"检索→取法条→给结论"路径和"步数耗尽"路径
-- [ ] **CR-17 出处校验与汇总**
+- [x] **CR-17 出处校验与汇总**
   - 依赖：CR-16
   - 文件范围：`SVC/src/contract_review/domain/review/citation.py`、`SVC/src/contract_review/domain/review/aggregate.py`
   - 完成标准：UC5 通过；法规引用不在工具记录中时被移除并标 law_unverified；去重规则单测
-- [ ] **CR-18 workflow 组装与 checkpoint**
+- [x] **CR-18 workflow 组装与 checkpoint**
   - 依赖：CR-11、CR-17
   - 文件范围：`SVC/src/contract_review/domain/review/workflow.py`、`SVC/src/contract_review/workers/tasks.py`
   - 完成标准：完整状态图跑通；PostgresSaver 检查点；UC7 集成测试通过；进度百分比按节点更新
-- [ ] **CR-19 findings 评测**
+- [x] **CR-19 findings 评测**（真实模型评测待验）
   - 依赖：CR-18
   - 文件范围：`SVC/src/contract_review/evals.py`
   - 完成标准：按评测与验收 §3 实现匹配和指标；报告按 tags 分组；真实模型跑一次，结果写 PROGRESS。未达 baseline 时拆出调优任务（CR-19a…）而不是改阈值

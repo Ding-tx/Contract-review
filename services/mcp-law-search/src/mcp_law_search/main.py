@@ -1,7 +1,7 @@
 """API 入口：``uvicorn mcp_law_search.main:create_app --factory``。
 
-CR-01 阶段为最小骨架：/healthz、/readyz（PostgreSQL），/mcp 以 strict=False 启动，只注册
-与契约签名一致的占位工具（调用返回 10010）；工具在 CR-15 实现后改回 strict=True。
+/healthz、/readyz（PostgreSQL），/mcp 为 MCP Server（Streamable HTTP、Bearer 鉴权、审计，
+启动时按契约严格校验 4 个工具的 Schema）。
 """
 
 from __future__ import annotations
@@ -10,15 +10,18 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from adp_core.db import create_engine, db_readiness_check
+from adp_core.db import create_engine, create_session_factory, db_readiness_check
 from adp_core.fastapi import ReadinessCheck, create_base_app
 from adp_core.logging import configure_logging
+from adp_llm import Gateway
 from adp_mcp_kit.server import McpApp, create_mcp_app
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from mcp_law_search.index.hybrid import HybridSearcher
+from mcp_law_search.service import LawService
 from mcp_law_search.settings import SERVICE_NAME, TOKENS_ENV, Settings
-from mcp_law_search.tools import register_placeholder_tools
+from mcp_law_search.tools import register_tools
 
 VERSION = "0.1.0"
 
@@ -33,10 +36,36 @@ def _tools_schema_path() -> Path:
     raise FileNotFoundError("找不到 contracts/mcp-law-search/mcp-law-search.tools.json")
 
 
-def create_mcp() -> McpApp:
-    """创建 MCP 应用（目前为占位工具，CR-15 替换为真实实现）。"""
-    mcp = create_mcp_app(SERVICE_NAME, _tools_schema_path(), strict=False, tokens_env=TOKENS_ENV)
-    register_placeholder_tools(mcp)
+def build_service(settings: Settings, engine: AsyncEngine) -> LawService:
+    """检索服务：配置了 embed / rerank 逻辑模型时启用向量检索与重排。"""
+    factory = create_session_factory(engine)
+    gateway = Gateway(settings) if settings.llm_endpoints else None
+    endpoints = settings.llm_endpoints
+    searcher = HybridSearcher(
+        factory,
+        embedder=gateway if gateway is not None and "embed" in endpoints else None,
+        reranker=(
+            gateway
+            if gateway is not None and settings.rerank_enabled and "rerank" in endpoints
+            else None
+        ),
+    )
+    return LawService(factory, searcher, top_k_max=settings.top_k_max)
+
+
+def create_mcp(service: LawService | None = None, *, tokens: Sequence[str] | None = None) -> McpApp:
+    """创建 MCP 应用（strict：工具与契约不一致时启动失败）。
+
+    ``service`` 缺省时按 Settings 构建（引擎延迟连接，契约测试可直接调用）；``tokens`` 供测试传入。
+    """
+    if service is None:
+        settings = Settings()
+        service = build_service(settings, create_engine(settings.database_url))
+    if tokens is not None:
+        mcp = create_mcp_app(SERVICE_NAME, _tools_schema_path(), tokens=tokens)
+    else:
+        mcp = create_mcp_app(SERVICE_NAME, _tools_schema_path(), tokens_env=TOKENS_ENV)
+    register_tools(mcp, service)
     return mcp
 
 
@@ -51,7 +80,7 @@ def create_app(
     settings = settings or Settings()
     configure_logging(settings.service, settings.log_level)
     engine = engine or create_engine(settings.database_url)
-    mcp = mcp or create_mcp()
+    mcp = mcp or create_mcp(build_service(settings, engine))
     checks = (
         list(readiness_checks) if readiness_checks is not None else [db_readiness_check(engine)]
     )

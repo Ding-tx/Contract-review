@@ -1,22 +1,140 @@
-"""CR-05：真实 PG 上创建任务 → 执行空节点图 → succeeded（需要 make up PROFILE=infra）。"""
+"""CR-05 / CR-18：真实 PG + MinIO 上创建任务 → 执行完整状态图 → 意见入库；UC7 断点续跑。
+
+模型与法规检索用 FakeLLM / fake MCP 注入（需要 make up PROFILE=infra）。
+"""
 
 import asyncio
+import io
 import uuid
 from collections.abc import Callable
+from pathlib import Path
+from typing import Any
 
 import pytest
 from adp_core.auth import Principal, issue_token
-from adp_core.testing import make_test_s3_storage, test_settings
+from adp_core.db import create_session_factory
+from adp_core.storage import S3Storage
+from adp_core.testing import make_test_engine, make_test_s3_storage, test_settings
+from adp_llm import Gateway
+from adp_llm.fake import FakeLLM
 from contract_review import migrate
+from contract_review.domain.review.nodes import ReviewDeps, ReviewNodes
+from contract_review.domain.review.runner import ReviewRunner
+from contract_review.domain.review.workflow import NODE_PROGRESS, build_review_graph
+from contract_review.infra.checkpoint import postgres_checkpointer
+from contract_review.infra.docx_content import read_paragraphs
+from contract_review.infra.fake_parser import FakeParser, default_fixture_dir
+from contract_review.infra.llm import GatewayLLM, prompt_registry
+from contract_review.infra.repo_sqlalchemy import SqlReviewStore, SqlTaskStateStore
 from contract_review.main import create_app
+from contract_review.seed import seed_checklists
 from contract_review.settings import Settings
 from contract_review.workers.tasks import run_review_async
+from docx import Document
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 
 pytestmark = pytest.mark.integration
+SEED = Path(__file__).resolve().parents[4] / "deploy" / "seed" / "contract-review" / "checklists"
+
+AGENT_FINISH = {
+    "action": "finish",
+    "conclusion": {
+        "verdict": "risk",
+        "risk_level": "high",
+        "clause_ids": [],
+        "quote": "每逾期一日按逾期金额的千分之五向乙方支付违约金",
+        "reason": "违约金不对等",
+        "suggestion": "改为双方同一标准",
+        "law_refs": [{"law_id": "civil-code-2020", "article_no": "585"}],
+    },
+}
 
 
-class RecordingQueue:
+def _batch_response() -> dict[str, Any]:
+    # 每批都返回全部结论：不在本批的清单项会被 runner 过滤
+    ok: dict[str, Any] = {"verdict": "ok", "risk_level": None, "clause_ids": [], "quote": None,
+          "reason": "已约定", "suggestion": None}  # fmt: skip
+    results = [{"item_id": i, **ok} for i in ("PUR-003", "PUR-007", "PUR-012", "PUR-020")]
+    results.append({"item_id": "PUR-005", "verdict": "risk", "risk_level": "high",
+                    "clause_ids": [], "quote": "甲方于合同签订后五个工作日内支付合同总价的100%",
+                    "reason": "全额预付", "suggestion": "改为分期"})  # fmt: skip
+    # UC5：quote 不在原文中
+    results.append({"item_id": "PUR-015", "verdict": "risk", "risk_level": "low",
+                    "clause_ids": [], "quote": "提交上海国际仲裁中心仲裁", "reason": "管辖",
+                    "suggestion": "x"})  # fmt: skip
+    return {"results": results}
+
+
+RULES: list[dict[str, Any]] = [
+    {"match": {"model": "chat-fast"},
+     "response": {"content": {"contract_type": "purchase", "confidence": 0.95}}},
+    {"match": {"contains": ["请开始深审"]},
+     "response": {"content": {"action": "search_law", "args": {"query": "违约金"}}}},
+    {"match": {"contains": ["工具结果（"]}, "response": {"content": AGENT_FINISH}},
+    {"match": {"contains": ["逐项审查下列清单项"]}, "response": {"content": _batch_response()}},
+]  # fmt: skip
+
+
+class FakeLaw:
+    async def search_law(self, query: str, top_k: int = 5) -> list[dict[str, Any]]:
+        return [{"law_id": "civil-code-2020", "law_name": "中华人民共和国民法典",
+                 "article_no": "585", "article_label": "第五百八十五条",
+                 "validity": "现行有效", "content": "违约金……"}]  # fmt: skip
+
+    async def get_article(self, law_id: str, article_no: str) -> dict[str, Any]:
+        return {"found": False}
+
+
+class CountingParser(FakeParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.calls = 0
+
+    async def parse(self, data: bytes, file_type: str, filename: str) -> Any:
+        self.calls += 1
+        return await super().parse(data, file_type, filename)
+
+
+def _unique_sample() -> bytes:
+    """样例采购合同末尾加一段随机备注：每次运行内容不同，避免与历史数据去重。"""
+    files = default_fixture_dir()
+    assert files is not None
+    doc = Document(io.BytesIO((files / "purchase-001.docx").read_bytes()))
+    doc.add_paragraph(f"备注：测试编号 {uuid.uuid4().hex}")
+    out = io.BytesIO()
+    doc.save(out)
+    return out.getvalue()
+
+
+class Env:
+    def __init__(self, make_settings: Callable[..., Settings]) -> None:
+        self.url = test_settings().test_database_url
+        self.settings = make_settings(database_url=self.url)
+        self.storage: S3Storage = make_test_s3_storage("http://localhost:9000")
+        self.gateway = Gateway(self.settings, backend=FakeLLM(RULES))
+
+    async def prepare(self) -> None:
+        await asyncio.to_thread(migrate.upgrade, self.url, "head")
+        await seed_checklists(self.settings, SEED)
+
+    async def create_task(self) -> tuple[str, str, AsyncClient, Any]:
+        app = create_app(self.settings, storage=self.storage, readiness_checks=[], queue=Queue())
+        principal = Principal(
+            sub=str(uuid.uuid4()), tenant_id=self.settings.default_tenant_id, role="legal_staff"
+        )
+        token = issue_token(principal, self.settings.jwt_secret.get_secret_value(), 5)[0]
+        headers = {"Authorization": f"Bearer {token}", "X-Trace-Id": "it-review-trace"}
+        client = AsyncClient(transport=ASGITransport(app=app), base_url="http://t", headers=headers)
+        up = await client.post("/api/v1/contracts", files={"file": ("a.docx", _unique_sample())})
+        contract_id = up.json()["data"]["id"]
+        created = await client.post("/api/v1/reviews", json={"contract_id": contract_id})
+        task = created.json()["data"]
+        assert (task["status"], task["progress"]) == ("pending", 0)
+        return task["id"], contract_id, client, app
+
+
+class Queue:
     def __init__(self) -> None:
         self.sent: list[tuple[uuid.UUID, str]] = []
 
@@ -24,41 +142,124 @@ class RecordingQueue:
         self.sent.append((task_id, trace_id))
 
 
-async def test_create_run_and_poll_review(
-    make_settings: Callable[..., Settings], pdf_bytes: Callable[..., bytes]
-) -> None:
-    url = test_settings().test_database_url
-    await asyncio.to_thread(migrate.upgrade, url, "head")
-    settings = make_settings(database_url=url)
-    queue = RecordingQueue()
-    storage = make_test_s3_storage("http://localhost:9000")
-    app = create_app(settings, storage=storage, readiness_checks=[], queue=queue)
-    principal = Principal(
-        sub=str(uuid.uuid4()), tenant_id=settings.default_tenant_id, role="legal_staff"
+async def _rows(sql: str, **params: Any) -> list[Any]:
+    engine = make_test_engine()
+    try:
+        async with engine.connect() as conn:
+            return list(await conn.execute(text(sql), params))
+    finally:
+        await engine.dispose()
+
+
+async def _cleanup(env: Env, contract_id: str) -> None:
+    tenant = env.settings.default_tenant_id
+    await env.storage.delete(f"{tenant}/contracts/{contract_id}/original.docx")
+
+
+async def test_create_run_and_poll_review(make_settings: Callable[..., Settings]) -> None:
+    env = Env(make_settings)
+    await env.prepare()
+    task_id, contract_id, client, app = await env.create_task()
+    run = run_review_async(
+        task_id, env.settings, storage=env.storage, gateway=env.gateway, law=FakeLaw()
     )
-    token = issue_token(principal, settings.jwt_secret.get_secret_value(), 5)[0]
-    headers = {"Authorization": f"Bearer {token}", "X-Trace-Id": "it-review-trace"}
-    data = pdf_bytes() + uuid.uuid4().hex.encode() + b"\n%%EOF\n"
-
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
-        up = await c.post("/api/v1/contracts", headers=headers, files={"file": ("a.pdf", data)})
-        contract_id = up.json()["data"]["id"]
-        created = await c.post(
-            "/api/v1/reviews", headers=headers, json={"contract_id": contract_id}
-        )
-        task = created.json()["data"]
-        assert (task["status"], task["progress"]) == ("pending", 0)
-        assert queue.sent == [(uuid.UUID(task["id"]), "it-review-trace")]
-
-        assert await run_review_async(task["id"], settings) == "succeeded"
-        assert await run_review_async(task["id"], settings) == "succeeded"  # 重复投递幂等
-
-        polled = (await c.get(f"/api/v1/reviews/{task['id']}", headers=headers)).json()["data"]
-        detail = await c.get(f"/api/v1/contracts/{contract_id}", headers=headers)
+    assert await run == "succeeded"
+    again = run_review_async(task_id, env.settings, storage=env.storage)
+    assert await again == "succeeded"  # 重复投递幂等（已结束的任务直接跳过）
+    polled = (await client.get(f"/api/v1/reviews/{task_id}")).json()["data"]
+    await client.aclose()
     await app.state.container.engine.dispose()
-    assert polled["status"] == "succeeded"
-    assert polled["progress"] == 100
+
+    assert polled["status"] == "succeeded" and polled["progress"] == 100
     assert polled["finished_at"] is not None
-    assert polled["stats"]["duration_ms"] >= 0
-    assert detail.status_code == 501  # 合同详情不在 M1 范围
-    await storage.delete(f"{settings.default_tenant_id}/contracts/{contract_id}/original.pdf")
+    stats = polled["stats"]
+    assert stats["duration_ms"] >= 0
+    assert stats["citation_dropped"] == 1  # UC5：幻觉引用被丢弃
+    rows = await _rows(
+        "SELECT source, checklist_item_id, risk_level, citation_status, law_refs, sort_order "
+        "FROM contract_review.findings WHERE task_id = :t ORDER BY sort_order",
+        t=uuid.UUID(task_id),
+    )
+    assert len(rows) == stats["findings"] > 0
+    assert [r.sort_order for r in rows] == list(range(len(rows)))
+    by_item = {r.checklist_item_id: r for r in rows}
+    assert by_item["PUR-005"].source == "agent"  # 高风险项经 Agent 深审
+    assert by_item["PUR-005"].law_refs[0]["article_no"] == "585"
+    assert "PUR-015" not in by_item
+    assert any(r.source == "rule" for r in rows)
+    parsed = await _rows(
+        "SELECT parsed_ref, segment_quality FROM contract_review.review_tasks WHERE id = :t",
+        t=uuid.UUID(task_id),
+    )
+    assert parsed[0].parsed_ref.endswith(f"/reviews/{task_id}/parsed.json")
+    await _cleanup(env, contract_id)
+
+
+class Killed(BaseException):
+    """模拟 worker 被杀（不是 Exception，任务不会被标为失败）。"""
+
+
+async def test_uc7_resume_after_worker_killed(make_settings: Callable[..., Settings]) -> None:
+    env = Env(make_settings)
+    await env.prepare()
+    task_id, contract_id, client, app = await env.create_task()
+    await client.aclose()
+    await app.state.container.engine.dispose()
+
+    first_parser = CountingParser()
+    engine = make_test_engine()
+    try:
+        factory = create_session_factory(engine)
+        deps = ReviewDeps(
+            store=SqlReviewStore(factory),
+            files=env.storage,
+            parser=first_parser,
+            read_paragraphs=read_paragraphs,
+            llm=GatewayLLM(env.gateway),
+            prompts=prompt_registry(),
+            law=FakeLaw(),
+        )
+
+        async def killed(state: Any) -> dict[str, Any]:
+            raise Killed
+
+        nodes = {**ReviewNodes(deps).as_dict(), "checklist_review": killed}
+        async with postgres_checkpointer(env.url) as saver:
+            graph = build_review_graph(nodes, checkpointer=saver)
+            with pytest.raises(Killed):
+                await ReviewRunner(SqlTaskStateStore(factory), graph).run(uuid.UUID(task_id))
+    finally:
+        await engine.dispose()
+    assert first_parser.calls == 1
+    status = await _rows(
+        "SELECT status, progress, started_at FROM contract_review.review_tasks WHERE id = :t",
+        t=uuid.UUID(task_id),
+    )
+    assert (status[0].status, status[0].progress) == NODE_PROGRESS["rule_checks"]
+    started_at = status[0].started_at
+
+    # worker 重启：Celery 重新投递，走正常入口续跑
+    second_parser = CountingParser()
+    result = await run_review_async(
+        task_id,
+        env.settings,
+        storage=env.storage,
+        gateway=env.gateway,
+        law=FakeLaw(),
+        parser=second_parser,
+    )
+    assert result == "succeeded"
+    assert second_parser.calls == 0  # parse 不重复执行
+    final = await _rows(
+        "SELECT status, progress, started_at, stats FROM contract_review.review_tasks "
+        "WHERE id = :t",
+        t=uuid.UUID(task_id),
+    )
+    assert (final[0].status, final[0].progress) == ("succeeded", 100)
+    assert final[0].started_at == started_at
+    assert final[0].stats["findings"] > 0
+    checkpoints = await _rows(
+        "SELECT count(*) AS n FROM lg_checkpoint.checkpoints WHERE thread_id = :t", t=task_id
+    )
+    assert checkpoints[0].n == 0  # 任务结束后检查点已删除（含条款原文）
+    await _cleanup(env, contract_id)

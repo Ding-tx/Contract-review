@@ -1,5 +1,40 @@
-{"query":"约定的违约金过分高于造成的损失 请求调整","expected":[{"law_id":"civil-code-2020","article_no":"585"}],"tags":["违约责任"]}
-{"query":"格式条款 提供方 免除自身责任 无效","expected":[{"law_id":"civil-code-2020","article_no":"497"},{"law_id":"civil-code-2020","article_no":"496"}],"tags":["格式条款"]}
-{"query":"租赁期限不得超过二十年","expected":[{"law_id":"civil-code-2020","article_no":"705"}],"tags":["租赁"]}
-{"query":"定金和违约金 不能同时适用","expected":[{"law_id":"civil-code-2020","article_no":"588"}],"tags":["违约责任"]}
-{"query":"保证期间 没有约定 六个月","expected":[{"law_id":"civil-code-2020","article_no":"692"}],"tags":["担保"]}
+{"query": "格式条款 提供方 免除自身责任 无效", "expected": [{"law_id": "civil-code-2020", "article_no": "497"}, {"law_id": "civil-code-2020", "article_no": "496"}], "tags": ["格式条款"]}
+{"query": "约定的违约金过分高于造成的损失 请求调整", "expected": [{"law_id": "civil-code-2020", "article_no": "585"}], "tags": ["违约责任"]}
+{"query": "违约金约定过高 法院可以适当减少吗", "expected": [{"law_id": "civil-code-2020", "article_no": "585"}], "tags": ["违约责任"]}
+{"query": "违约金低于实际损失 能否请求增加", "expected": [{"law_id": "civil-code-2020", "article_no": "585"}], "tags": ["违约责任"]}
+{"query": "迟延履行支付违约金后 还要继续履行债务吗", "expected": [{"law_id": "civil-code-2020", "article_no": "585"}], "tags": ["违约责任"]}
+{"query": "合同中约定损失赔偿额的计算方法", "expected": [{"law_id": "civil-code-2020", "article_no": "585"}], "tags": ["违约责任"]}
+{"query": "违约金调整 仲裁机构", "expected": [{"law_id": "civil-code-2020", "article_no": "585"}], "tags": ["违约责任"]}
+{"query": "定金和违约金 不能同时适用", "expected": [{"law_id": "civil-code-2020", "article_no": "588"}], "tags": ["违约责任"]}
+{"query": "既约定违约金又约定定金 一方违约 如何选择", "expected": [{"law_id": "civil-code-2020", "article_no": "588"}], "tags": ["违约责任"]}
+{"query": "定金不足以弥补损失 可以请求赔偿超过部分", "expected": [{"law_id": "civil-code-2020", "article_no": "588"}], "tags": ["违约责任"]}
+{"query": "定金条款与违约金条款择一适用", "expected": [{"law_id": "civil-code-2020", "article_no": "588"}], "tags": ["违约责任"]}
+{"query": "违约损失赔偿 包括合同履行后可以获得的利益", "expected": [{"law_id": "civil-code-2020", "article_no": "584"}], "tags": ["违约责任"]}
+{"query": "可得利益损失 不得超过订立合同时预见到的损失", "expected": [{"law_id": "civil-code-2020", "article_no": "584"}], "tags": ["违约责任"]}
+{"query": "损失赔偿额的可预见性规则", "expected": [{"law_id": "civil-code-2020", "article_no": "584"}], "tags": ["违约责任"]}
+{"query": "违约方赔偿范围 预见到或者应当预见到", "expected": [{"law_id": "civil-code-2020", "article_no": "584"}], "tags": ["违约责任"]}
+{"query": "不履行合同义务应当承担继续履行 补救措施 赔偿损失", "expected": [{"law_id": "civil-code-2020", "article_no": "577"}], "tags": ["违约责任"]}
+{"query": "违约责任的承担方式有哪些", "expected": [{"law_id": "civil-code-2020", "article_no": "577"}], "tags": ["违约责任"]}
+{"query": "履行合同义务不符合约定 违约责任", "expected": [{"law_id": "civil-code-2020", "article_no": "577"}], "tags": ["违约责任"]}
+{"query": "格式条款的提示和说明义务", "expected": [{"law_id": "civil-code-2020", "article_no": "496"}], "tags": ["格式条款"]}
+{"query": "提供格式条款一方未提示免责条款 对方可以主张不成为合同内容", "expected": [{"law_id": "civil-code-2020", "article_no": "496"}], "tags": ["格式条款"]}
+{"query": "重复使用预先拟定 未与对方协商的条款", "expected": [{"law_id": "civil-code-2020", "article_no": "496"}], "tags": ["格式条款"]}
+{"query": "格式条款 应当遵循公平原则确定权利义务", "expected": [{"law_id": "civil-code-2020", "article_no": "496"}], "tags": ["格式条款"]}
+{"query": "格式条款 不合理地免除自身责任 加重对方责任 无效", "expected": [{"law_id": "civil-code-2020", "article_no": "497"}], "tags": ["格式条款"]}
+{"query": "格式条款排除对方主要权利", "expected": [{"law_id": "civil-code-2020", "article_no": "497"}], "tags": ["格式条款"]}
+{"query": "格式条款 限制对方主要权利 效力", "expected": [{"law_id": "civil-code-2020", "article_no": "497"}], "tags": ["格式条款"]}
+{"query": "买卖合同 所有权保留", "expected": [{"law_id": "civil-code-2020", "article_no": "641"}], "tags": ["买卖"]}
+{"query": "买受人未付清价款前 标的物所有权属于出卖人", "expected": [{"law_id": "civil-code-2020", "article_no": "641"}], "tags": ["买卖"]}
+{"query": "所有权保留 未经登记 不得对抗善意第三人", "expected": [{"law_id": "civil-code-2020", "article_no": "641"}], "tags": ["买卖"]}
+{"query": "分期付款买卖 卖方保留所有权", "expected": [{"law_id": "civil-code-2020", "article_no": "641"}], "tags": ["买卖"]}
+{"query": "保证方式 一般保证和连带责任保证", "expected": [{"law_id": "civil-code-2020", "article_no": "686"}], "tags": ["担保"]}
+{"query": "保证合同对保证方式没有约定 按一般保证承担责任", "expected": [{"law_id": "civil-code-2020", "article_no": "686"}], "tags": ["担保"]}
+{"query": "保证方式约定不明确", "expected": [{"law_id": "civil-code-2020", "article_no": "686"}], "tags": ["担保"]}
+{"query": "保证期间 没有约定 六个月", "expected": [{"law_id": "civil-code-2020", "article_no": "692"}], "tags": ["担保"]}
+{"query": "约定的保证期间早于主债务履行期限 视为没有约定", "expected": [{"law_id": "civil-code-2020", "article_no": "692"}], "tags": ["担保"]}
+{"query": "保证期间不发生中止 中断和延长", "expected": [{"law_id": "civil-code-2020", "article_no": "692"}], "tags": ["担保"]}
+{"query": "主债务履行期限没有约定 保证期间从宽限期届满起算", "expected": [{"law_id": "civil-code-2020", "article_no": "692"}], "tags": ["担保"]}
+{"query": "租赁期限不得超过二十年", "expected": [{"law_id": "civil-code-2020", "article_no": "705"}], "tags": ["租赁"]}
+{"query": "租期约定三十年 超过部分无效", "expected": [{"law_id": "civil-code-2020", "article_no": "705"}], "tags": ["租赁"]}
+{"query": "租赁合同续订 期限限制", "expected": [{"law_id": "civil-code-2020", "article_no": "705"}], "tags": ["租赁"]}
+{"query": "长期租赁 最长租期", "expected": [{"law_id": "civil-code-2020", "article_no": "705"}], "tags": ["租赁"]}
