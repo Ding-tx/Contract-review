@@ -2,7 +2,7 @@
 
 ## 当前状态（每次更新覆盖本节）
 - 当前阶段 / 里程碑：阶段 1 / M4 第二批进行中：CR-24 已完成；M4 第一批（CR-20～CR-23）已合并（PR 12）
-- 下一个任务：CR-25 进行中（后端接口已提交，下一步写 web/ 前端与 compose 服务），之后 CR-26（交付文档）
+- 下一个任务：CR-25 进行中（后端接口、web/ 前端已提交，下一步 nginx 镜像、compose 服务 contract-review-web 与 CI），之后 CR-26（交付文档）
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
   - 待验证：仓库 Dockerfile 原样构建（云端沙箱拉不到 ghcr.io 的 uv 镜像、访问不了 deb.debian.org，只用临时 Dockerfile 验证过，见 CR-01；main CI 不构建应用镜像）。请在你的机器执行 `make up PROFILE=app` 确认
@@ -721,3 +721,11 @@
 - 验证：`make lint` ✅；`make contract-test` ✅；单测 313 passed；集成测试通过
 - 开 PR 前自审（新增读接口涉及合同数据）：全部按租户查询；document 不返回 bbox 与条款正文副本；查看写审计；日志只记 id
 - 下一步：CR-25 第 2 步（web/：Vite + React + TS，nginx 托管，compose 新增 contract-review-web）
+
+## 2026-12-12 · CR-25 审查页（第 2 步：web/ 前端）
+- 状态：进行中（前端完成并提交；镜像、compose 与 CI 在第 3 步）
+- 改动：新增 `web/`（Vite 8 + React 19 + TypeScript 5.9 + ESLint 10，`package-lock.json` 锁定版本）；`src/api/schema.d.ts` 由 openapi-typescript 从契约生成；页面：登录、合同列表（上传即建任务、搜索、进行中自动刷新）、审查详情（左原文 / 右意见联动、风险过滤、采纳 / 驳回 / 修改、取消、下载）
+- 设计要点：不引入路由和状态库（hash 路由 + useState，依赖最少）；意见定位优先 `locator.block_ids`，没有时按 quote 在原文块中查找（Agent 未给条款的意见也能定位）；解析完成前不请求原文；JWT 存 sessionStorage；文本只走 React 文本节点；下载文件名用 ASCII（无头 Chromium 会把中文文件名替换为 "download"）
+- 新增依赖（前端，均为构建期）：react / react-dom 19.3.1；vite 8.4.2、@vitejs/plugin-react 6.3.1；typescript 5.9.3（openapi-typescript 与 typescript-eslint 尚不支持 TS 7）；eslint 10.17.0、typescript-eslint 8.75.0、eslint-plugin-react-hooks 7.1.1、@eslint/js、globals；openapi-typescript 7.13.0；vitest 5.1.2；@types/*。理由：人工决定"Vite + React + TS"的最小集合
+- 验证：`npm run build` ✅；`npm run lint` ✅（0 warning）；`npm test` 4 passed；本机联调：当前代码的 API（uvicorn）+ vite dev server + Playwright 走完登录 → 上传 → 审查（FakeLLM 执行 workflow）→ 意见与原文高亮联动 → 采纳 → 过滤 → 下载（docx）→ 列表，浏览器控制台无错误
+- 下一步：CR-25 第 3 步（deploy/Dockerfile.web、nginx 配置、compose 服务 contract-review-web 健康检查、CI 增加前端 job），之后 CR-26
