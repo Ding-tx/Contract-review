@@ -4,820 +4,805 @@
  */
 
 export interface paths {
-  "/healthz": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** 存活检查 */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description ok */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
+    "/healthz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/readyz": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** 就绪检查 */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description ok */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-        /** @description 依赖不可用 */
-        503: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/auth/login": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** 登录，返回 JWT（由 adp_core.auth 提供） */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/json": {
-            username: string;
-            password: string;
-          };
-        };
-      };
-      responses: {
-        /** @description ok */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["Envelope"] & {
-              data?: {
-                access_token: string;
-                expires_in: number;
-                role: string;
-              };
+        /** 存活检查 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
             };
-          };
+            requestBody?: never;
+            responses: {
+                /** @description ok */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
         };
-        401: components["responses"]["Error"];
-      };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/contracts": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/readyz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 就绪检查 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description ok */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description 依赖不可用 */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** 合同列表（按上传时间倒序；latest_task_id 为最近一次审查任务） */
-    get: {
-      parameters: {
-        query?: {
-          page?: number;
-          page_size?: number;
-          /** @description 标题包含该文字（不区分大小写） */
-          keyword?: string;
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description 成功 */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ContractPageEnvelope"];
-          };
+        get?: never;
+        put?: never;
+        /** 登录，返回 JWT（由 adp_core.auth 提供） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        username: string;
+                        password: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description ok */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data?: {
+                                access_token: string;
+                                expires_in: number;
+                                role: string;
+                            };
+                        };
+                    };
+                };
+                401: components["responses"]["Error"];
+            };
         };
-      };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    put?: never;
-    /** 上传合同 */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "multipart/form-data": {
-            /** Format: binary */
-            file: string;
-            title?: string;
-            contract_type?: components["schemas"]["ContractType"];
-            /**
-             * @default neutral
-             * @enum {string}
-             */
-            stance?: "party_a" | "party_b" | "neutral";
-          };
+    "/api/v1/contracts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-      };
-      responses: {
-        /** @description 成功 */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ContractEnvelope"];
-          };
+        /** 合同列表（按上传时间倒序；latest_task_id 为最近一次审查任务） */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    page_size?: number;
+                    /** @description 标题包含该文字（不区分大小写） */
+                    keyword?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 成功 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContractPageEnvelope"];
+                    };
+                };
+            };
         };
-        400: components["responses"]["Error"];
-        413: components["responses"]["Error"];
-      };
+        put?: never;
+        /** 上传合同 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                        title?: string;
+                        contract_type?: components["schemas"]["ContractType"];
+                        /**
+                         * @default neutral
+                         * @enum {string}
+                         */
+                        stance?: "party_a" | "party_b" | "neutral";
+                    };
+                };
+            };
+            responses: {
+                /** @description 成功 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContractEnvelope"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                413: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/contracts/{contract_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/contracts/{contract_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 合同详情（条款树与原文见 GET /reviews/{task_id}/document）
+         * @description 每次查看写审计 view_contract。
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    contract_id: components["parameters"]["ContractId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 成功 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContractEnvelope"];
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /**
-     * 合同详情（条款树与原文见 GET /reviews/{task_id}/document）
-     * @description 每次查看写审计 view_contract。
-     */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          contract_id: components["parameters"]["ContractId"];
+    "/api/v1/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description 成功 */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ContractEnvelope"];
-          };
+        get?: never;
+        put?: never;
+        /** 创建审查任务（异步） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        contract_id: string;
+                        /** @description 不填用当前激活版本 */
+                        checklist_version?: string;
+                        /**
+                         * Format: uri
+                         * @description http/https 地址；任务结束（succeeded / failed / cancelled）时 POST 一次 ReviewCallback，签名见 X-Signature
+                         */
+                        callback_url?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 已创建 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaskEnvelope"];
+                    };
+                };
+            };
         };
-        404: components["responses"]["Error"];
-      };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/reviews": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/reviews/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询任务状态与结果 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    task_id: components["parameters"]["TaskId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 成功 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaskEnvelope"];
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** 创建审查任务（异步） */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/json": {
-            /** Format: uuid */
-            contract_id: string;
-            /** @description 不填用当前激活版本 */
-            checklist_version?: string;
-            /**
-             * Format: uri
-             * @description http/https 地址；任务结束（succeeded / failed / cancelled）时 POST 一次 ReviewCallback，签名见 X-Signature
-             */
-            callback_url?: string;
-          };
+    "/api/v1/reviews/{task_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-      };
-      responses: {
-        /** @description 已创建 */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["TaskEnvelope"];
-          };
+        get?: never;
+        put?: never;
+        /**
+         * 取消任务
+         * @description 未结束的任务置为 cancelled，worker 在下一个节点边界停止；已取消的再次取消直接返回；已成功或失败的返回 409（10005）。
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    task_id: components["parameters"]["TaskId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 成功 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaskEnvelope"];
+                    };
+                };
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
         };
-      };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/reviews/{task_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/reviews/{task_id}/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 审查意见列表 */
+        get: {
+            parameters: {
+                query?: {
+                    risk_level?: "high" | "medium" | "low";
+                };
+                header?: never;
+                path: {
+                    task_id: components["parameters"]["TaskId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 成功（按 sort_order 排序；feedback 为最近一次反馈） */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FindingListEnvelope"];
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** 查询任务状态与结果 */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          task_id: components["parameters"]["TaskId"];
+    "/api/v1/reviews/{task_id}/document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description 成功 */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["TaskEnvelope"];
-          };
+        /**
+         * 审查用原文（解析后的文本块与条款树，供审查页左栏展示并按 Finding.locator.block_ids 联动）
+         * @description 解析完成后即可获取（任务可能仍在审查中）；解析前返回 409（30006）。每次查看写审计 view_document。
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    task_id: components["parameters"]["TaskId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 成功 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DocumentEnvelope"];
+                    };
+                };
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
         };
-        404: components["responses"]["Error"];
-      };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/reviews/{task_id}/cancel": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/reviews/{task_id}/annotated.docx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 下载批注版 Word */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    task_id: components["parameters"]["TaskId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description docx 文件 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": string;
+                    };
+                };
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /**
-     * 取消任务
-     * @description 未结束的任务置为 cancelled，worker 在下一个节点边界停止；已取消的再次取消直接返回；已成功或失败的返回 409（10005）。
-     */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          task_id: components["parameters"]["TaskId"];
+    "/api/v1/findings/{finding_id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description 成功 */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["TaskEnvelope"];
-          };
+        get?: never;
+        put?: never;
+        /** 对意见反馈 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    finding_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        action: "accept" | "reject" | "edit";
+                        /** @description action=edit 时必填：修改后的意见 */
+                        edited_text?: string;
+                        reason?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 成功（同一意见可多次反馈，以最近一次为准） */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EmptyEnvelope"];
+                    };
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
         };
-        404: components["responses"]["Error"];
-        409: components["responses"]["Error"];
-      };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/reviews/{task_id}/findings": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/checklists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 清单列表 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 成功 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChecklistListEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** 导入审查清单（YAML） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                        /** @default false */
+                        activate?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description 成功（同租户同类型同版本再次导入时覆盖内容，幂等） */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChecklistEnvelope"];
+                    };
+                };
+                /** @description 清单 YAML 校验失败（30007），message 列出前 5 处问题 */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** 审查意见列表 */
-    get: {
-      parameters: {
-        query?: {
-          risk_level?: "high" | "medium" | "low";
-        };
-        header?: never;
-        path: {
-          task_id: components["parameters"]["TaskId"];
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description 成功（按 sort_order 排序；feedback 为最近一次反馈） */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["FindingListEnvelope"];
-          };
-        };
-        404: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/reviews/{task_id}/document": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * 审查用原文（解析后的文本块与条款树，供审查页左栏展示并按 Finding.locator.block_ids 联动）
-     * @description 解析完成后即可获取（任务可能仍在审查中）；解析前返回 409（30006）。每次查看写审计 view_document。
-     */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          task_id: components["parameters"]["TaskId"];
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description 成功 */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["DocumentEnvelope"];
-          };
-        };
-        404: components["responses"]["Error"];
-        409: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/reviews/{task_id}/annotated.docx": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** 下载批注版 Word */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          task_id: components["parameters"]["TaskId"];
-        };
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description docx 文件 */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document": string;
-          };
-        };
-        404: components["responses"]["Error"];
-        409: components["responses"]["Error"];
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/findings/{finding_id}/feedback": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** 对意见反馈 */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path: {
-          finding_id: string;
-        };
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "application/json": {
-            /** @enum {string} */
-            action: "accept" | "reject" | "edit";
-            /** @description action=edit 时必填：修改后的意见 */
-            edited_text?: string;
-            reason?: string;
-          };
-        };
-      };
-      responses: {
-        /** @description 成功（同一意见可多次反馈，以最近一次为准） */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["EmptyEnvelope"];
-          };
-        };
-        400: components["responses"]["Error"];
-        404: components["responses"]["Error"];
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/checklists": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** 清单列表 */
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description 成功 */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ChecklistListEnvelope"];
-          };
-        };
-      };
-    };
-    put?: never;
-    /** 导入审查清单（YAML） */
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody: {
-        content: {
-          "multipart/form-data": {
-            /** Format: binary */
-            file: string;
-            /** @default false */
-            activate?: boolean;
-          };
-        };
-      };
-      responses: {
-        /** @description 成功（同租户同类型同版本再次导入时覆盖内容，幂等） */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ChecklistEnvelope"];
-          };
-        };
-        /** @description 清单 YAML 校验失败（30007），message 列出前 5 处问题 */
-        422: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            "application/json": components["schemas"]["ErrorEnvelope"];
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-  schemas: {
-    /** @enum {string} */
-    ContractType:
-      | "purchase"
-      | "sales"
-      | "tech_service"
-      | "lease"
-      | "labor_outsourcing"
-      | "nda"
-      | "loan_guarantee"
-      | "other";
-    Contract: {
-      /** Format: uuid */
-      id: string;
-      title: string;
-      /** @enum {string} */
-      file_type: "docx" | "pdf";
-      page_count?: number | null;
-      contract_type?: components["schemas"]["ContractType"] | null;
-      stance: string;
-      /** Format: uuid */
-      latest_task_id?: string | null;
-      /** Format: date-time */
-      created_at: string;
+    schemas: {
+        /** @enum {string} */
+        ContractType: "purchase" | "sales" | "tech_service" | "lease" | "labor_outsourcing" | "nda" | "loan_guarantee" | "other";
+        Contract: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** @enum {string} */
+            file_type: "docx" | "pdf";
+            page_count?: number | null;
+            contract_type?: components["schemas"]["ContractType"] | null;
+            stance: string;
+            /** Format: uuid */
+            latest_task_id?: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ReviewTask: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            contract_id: string;
+            /** @enum {string} */
+            status: "pending" | "parsing" | "reviewing" | "exporting" | "succeeded" | "failed" | "cancelled";
+            progress: number;
+            stats?: {
+                findings?: number;
+                high?: number;
+                medium?: number;
+                low?: number;
+                citation_dropped?: number;
+                duration_ms?: number;
+            };
+            error_code?: number | null;
+            error_message?: string | null;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            finished_at?: string | null;
+        };
+        /**
+         * @description 任务结束时 POST 到 callback_url 的请求体（Content-Type: application/json）。
+         *     请求头 X-Signature = hex(HMAC-SHA256(原始请求体字节, CR_CALLBACK_SECRET))，X-Event = review.finished。
+         *     非 2xx 或连接失败时重试 3 次（间隔 1、2、4 秒）；调用方应按 task_id 幂等处理。
+         */
+        ReviewCallback: {
+            /** Format: uuid */
+            task_id: string;
+            /** Format: uuid */
+            contract_id: string;
+            /** @enum {string} */
+            status: "succeeded" | "failed" | "cancelled";
+            stats: Record<string, never>;
+            error_code?: number | null;
+            error_message?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+        };
+        LawRef: {
+            law_id: string;
+            article_no: string;
+            /** @description 《中华人民共和国民法典》第五百八十五条 */
+            title: string;
+            validity: string;
+        };
+        Finding: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            source: "rule" | "checklist" | "agent";
+            checklist_item_id?: string | null;
+            /** @enum {string} */
+            verdict: "risk" | "missing" | "ok" | "na";
+            /** @enum {string|null} */
+            risk_level?: "high" | "medium" | "low" | null;
+            title: string;
+            clause_ids: string[];
+            quote?: string | null;
+            locator?: Record<string, never> | null;
+            reason: string;
+            suggestion?: string | null;
+            law_refs?: components["schemas"]["LawRef"][];
+            /** @enum {string} */
+            citation_status: "verified" | "fuzzy_fixed" | "law_unverified";
+            /** @enum {string|null} */
+            feedback?: "accept" | "reject" | "edit" | null;
+        };
+        Checklist: {
+            /** Format: uuid */
+            id: string;
+            contract_type: components["schemas"]["ContractType"];
+            version: string;
+            is_active: boolean;
+            item_count: number;
+            /** Format: date-time */
+            created_at?: string | null;
+        };
+        Envelope: {
+            code: number;
+            message: string;
+            trace_id: string;
+        };
+        ErrorEnvelope: components["schemas"]["Envelope"] & {
+            data?: null;
+        };
+        EmptyEnvelope: components["schemas"]["Envelope"] & {
+            data?: Record<string, never> | null;
+        };
+        ContractEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["Contract"];
+        };
+        ContractPageEnvelope: components["schemas"]["Envelope"] & {
+            data?: {
+                items?: components["schemas"]["Contract"][];
+                total?: number;
+            };
+        };
+        Block: {
+            block_id: string;
+            /** @enum {string} */
+            type: "title" | "paragraph" | "table" | "list_item" | "header" | "footer" | "signature";
+            text: string;
+            page: number;
+        };
+        Clause: {
+            clause_id: string;
+            number: string;
+            title?: string | null;
+            level: number;
+            block_ids: string[];
+            children: components["schemas"]["Clause"][];
+        };
+        Document: {
+            blocks: components["schemas"]["Block"][];
+            clauses: components["schemas"]["Clause"][];
+        };
+        DocumentEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["Document"];
+        };
+        TaskEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["ReviewTask"];
+        };
+        FindingListEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["Finding"][];
+        };
+        ChecklistEnvelope: components["schemas"]["Envelope"] & {
+            data?: components["schemas"]["Checklist"];
+        };
+        ChecklistListEnvelope: components["schemas"]["Envelope"] & {
+            data?: {
+                items?: components["schemas"]["Checklist"][];
+            };
+        };
     };
-    ReviewTask: {
-      /** Format: uuid */
-      id: string;
-      /** Format: uuid */
-      contract_id: string;
-      /** @enum {string} */
-      status:
-        | "pending"
-        | "parsing"
-        | "reviewing"
-        | "exporting"
-        | "succeeded"
-        | "failed"
-        | "cancelled";
-      progress: number;
-      stats?: {
-        findings?: number;
-        high?: number;
-        medium?: number;
-        low?: number;
-        citation_dropped?: number;
-        duration_ms?: number;
-      };
-      error_code?: number | null;
-      error_message?: string | null;
-      /** Format: date-time */
-      created_at?: string;
-      /** Format: date-time */
-      finished_at?: string | null;
+    responses: {
+        /** @description 错误 */
+        Error: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
     };
-    /**
-     * @description 任务结束时 POST 到 callback_url 的请求体（Content-Type: application/json）。
-     *     请求头 X-Signature = hex(HMAC-SHA256(原始请求体字节, CR_CALLBACK_SECRET))，X-Event = review.finished。
-     *     非 2xx 或连接失败时重试 3 次（间隔 1、2、4 秒）；调用方应按 task_id 幂等处理。
-     */
-    ReviewCallback: {
-      /** Format: uuid */
-      task_id: string;
-      /** Format: uuid */
-      contract_id: string;
-      /** @enum {string} */
-      status: "succeeded" | "failed" | "cancelled";
-      stats: Record<string, never>;
-      error_code?: number | null;
-      error_message?: string | null;
-      /** Format: date-time */
-      finished_at?: string | null;
+    parameters: {
+        ContractId: string;
+        TaskId: string;
     };
-    LawRef: {
-      law_id: string;
-      article_no: string;
-      /** @description 《中华人民共和国民法典》第五百八十五条 */
-      title: string;
-      validity: string;
-    };
-    Finding: {
-      /** Format: uuid */
-      id: string;
-      /** @enum {string} */
-      source: "rule" | "checklist" | "agent";
-      checklist_item_id?: string | null;
-      /** @enum {string} */
-      verdict: "risk" | "missing" | "ok" | "na";
-      /** @enum {string|null} */
-      risk_level?: "high" | "medium" | "low" | null;
-      title: string;
-      clause_ids: string[];
-      quote?: string | null;
-      locator?: Record<string, never> | null;
-      reason: string;
-      suggestion?: string | null;
-      law_refs?: components["schemas"]["LawRef"][];
-      /** @enum {string} */
-      citation_status: "verified" | "fuzzy_fixed" | "law_unverified";
-      /** @enum {string|null} */
-      feedback?: "accept" | "reject" | "edit" | null;
-    };
-    Checklist: {
-      /** Format: uuid */
-      id: string;
-      contract_type: components["schemas"]["ContractType"];
-      version: string;
-      is_active: boolean;
-      item_count: number;
-      /** Format: date-time */
-      created_at?: string | null;
-    };
-    Envelope: {
-      code: number;
-      message: string;
-      trace_id: string;
-    };
-    ErrorEnvelope: components["schemas"]["Envelope"] & {
-      data?: null;
-    };
-    EmptyEnvelope: components["schemas"]["Envelope"] & {
-      data?: Record<string, never> | null;
-    };
-    ContractEnvelope: components["schemas"]["Envelope"] & {
-      data?: components["schemas"]["Contract"];
-    };
-    ContractPageEnvelope: components["schemas"]["Envelope"] & {
-      data?: {
-        items?: components["schemas"]["Contract"][];
-        total?: number;
-      };
-    };
-    Block: {
-      block_id: string;
-      /** @enum {string} */
-      type: "title" | "paragraph" | "table" | "list_item" | "header" | "footer" | "signature";
-      text: string;
-      page: number;
-    };
-    Clause: {
-      clause_id: string;
-      number: string;
-      title?: string | null;
-      level: number;
-      block_ids: string[];
-      children: components["schemas"]["Clause"][];
-    };
-    Document: {
-      blocks: components["schemas"]["Block"][];
-      clauses: components["schemas"]["Clause"][];
-    };
-    DocumentEnvelope: components["schemas"]["Envelope"] & {
-      data?: components["schemas"]["Document"];
-    };
-    TaskEnvelope: components["schemas"]["Envelope"] & {
-      data?: components["schemas"]["ReviewTask"];
-    };
-    FindingListEnvelope: components["schemas"]["Envelope"] & {
-      data?: components["schemas"]["Finding"][];
-    };
-    ChecklistEnvelope: components["schemas"]["Envelope"] & {
-      data?: components["schemas"]["Checklist"];
-    };
-    ChecklistListEnvelope: components["schemas"]["Envelope"] & {
-      data?: {
-        items?: components["schemas"]["Checklist"][];
-      };
-    };
-  };
-  responses: {
-    /** @description 错误 */
-    Error: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/json": components["schemas"]["ErrorEnvelope"];
-      };
-    };
-  };
-  parameters: {
-    ContractId: string;
-    TaskId: string;
-  };
-  requestBodies: never;
-  headers: never;
-  pathItems: never;
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
 }
 export type $defs = Record<string, never>;
 export type operations = Record<string, never>;

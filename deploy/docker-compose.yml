@@ -120,6 +120,16 @@ services:
     healthcheck: {<<: *ready, test: ["CMD-SHELL", "celery -A contract_review.workers.celery_app inspect ping -d celery@$$HOSTNAME"]}
     deploy: {resources: {limits: {cpus: '4', memory: 6g}}}
 
+  contract-review-web:
+    build: {context: .., dockerfile: deploy/Dockerfile.web}
+    profiles: [app, all]
+    ports: ["8180:8080"]
+    depends_on:
+      contract-review-api: {condition: service_healthy}
+    healthcheck: {<<: *ready, test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]}
+    networks: [adp_net]
+    restart: unless-stopped
+
   # MinerU 文档解析（GPU）。CR_MINERU_MODE=mock 时不需要启动。
   # 镜像按 MinerU 官方文档自行构建（docker/ 目录提供 Dockerfile），构建后 tag 为 adp/mineru:local。
   mineru:

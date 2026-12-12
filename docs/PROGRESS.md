@@ -1,8 +1,8 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 1 / M4 第二批进行中：CR-24 已完成；M4 第一批（CR-20～CR-23）已合并（PR 12）
-- 下一个任务：CR-25 进行中（后端接口、web/ 前端已提交，下一步 nginx 镜像、compose 服务 contract-review-web 与 CI），之后 CR-26（交付文档）
+- 当前阶段 / 里程碑：阶段 1 / M4 第二批进行中：CR-24、CR-25 已完成；M4 第一批（CR-20～CR-23）已合并（PR 12）
+- 下一个任务：CR-26（交付文档：docs/delivery/运维手册.md、接口说明.md），之后开 PR
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
   - 待验证：仓库 Dockerfile 原样构建（云端沙箱拉不到 ghcr.io 的 uv 镜像、访问不了 deb.debian.org，只用临时 Dockerfile 验证过，见 CR-01；main CI 不构建应用镜像）。请在你的机器执行 `make up PROFILE=app` 确认
@@ -18,6 +18,7 @@
   - 待人工决定（不阻塞）：回调地址是否限制内网（CR-22）。目前 `callback_url` 只校验为 http(s) URL、不跟随重定向，可指向内网地址（SSRF 风险）。可选：加域名 / 网段白名单配置，或只允许公网地址。决定后写入"人工决定"
   - 待人工验收：UC10 日志脱敏（CR-23）在真实容器上复核。`make up PROFILE=app` 跑完 UC1 后执行 `docker compose logs`，确认不含合同正文中任意连续 20 字（自动化测试已覆盖 API 与 worker 进程内日志）
   - 待人工验收：AC1 性能（CR-24）。在 2×4090 + Qwen3-32B AWQ 环境 `make up PROFILE=app` 后执行 `uv run python scripts/perf_contract.py --password <管理员密码>`（5 个 20 页任务并发），P95 ≤ 300 秒为通过，结果与 GPU 型号写本文件
+  - 待人工验收：审查页（CR-25）。`make up PROFILE=app` 后浏览器打开 `http://<主机>:8180`，用管理员账号登录，上传样例合同走一遍：列表状态刷新、左右联动、采纳 / 驳回 / 修改、下载批注版
   - 人工事项（并行，不阻塞）：审核 `evals/contract-review/findings.jsonl` 的 67 条 AI 起草金标准，审核通过的记录把 `reviewed` 改为 `true`（生成器重新生成时会保留）
 - 评测最新结果：segmentation.f1 = 1.000（24 份，2026-12-12，≥ 0.95 ✅）；law_search recall@5 = 0.975、mrr@10 = 0.828（40 条，开发语料，2026-12-12 ✅）；classify 待模型端点；findings / citation 已接入（CR-19），待模型端点
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 8 类均为 2025.06（purchase 原 5 项 + AI 起草）
@@ -729,3 +730,12 @@
 - 新增依赖（前端，均为构建期）：react / react-dom 19.3.1；vite 8.4.2、@vitejs/plugin-react 6.3.1；typescript 5.9.3（openapi-typescript 与 typescript-eslint 尚不支持 TS 7）；eslint 10.17.0、typescript-eslint 8.75.0、eslint-plugin-react-hooks 7.1.1、@eslint/js、globals；openapi-typescript 7.13.0；vitest 5.1.2；@types/*。理由：人工决定"Vite + React + TS"的最小集合
 - 验证：`npm run build` ✅；`npm run lint` ✅（0 warning）；`npm test` 4 passed；本机联调：当前代码的 API（uvicorn）+ vite dev server + Playwright 走完登录 → 上传 → 审查（FakeLLM 执行 workflow）→ 意见与原文高亮联动 → 采纳 → 过滤 → 下载（docx）→ 列表，浏览器控制台无错误
 - 下一步：CR-25 第 3 步（deploy/Dockerfile.web、nginx 配置、compose 服务 contract-review-web 健康检查、CI 增加前端 job），之后 CR-26
+
+## 2026-12-12 · CR-25 审查页（第 3 步：镜像、compose、CI）
+- 状态：完成（CR-25 全部完成）
+- 改动：`deploy/Dockerfile.web`、`deploy/web/nginx.conf`（新增）；`deploy/docker-compose.yml` 新增 `contract-review-web`（8180:8080，依赖 API healthy，wget `/healthz` 健康检查）；CI 新增 web job（`npm ci`、`check:api` 校验生成类型与契约一致、lint、test、build、镜像构建）；`.pre-commit-config.yaml` 的 end-of-file-fixer 排除生成文件 `web/src/api/schema.d.ts`（否则 check:api 永远不一致）；架构总览服务清单、技术设计 §11
+- 验证：`npm run build` / `lint` / `test` / `check:api` ✅；`check_compose.py` ✅；`docker compose --profile app config` 含 contract-review-web ✅；本机用临时 Dockerfile（拷贝本地 dist，nginx 阶段与仓库一致）构建镜像，在 compose 中 `up --no-build contract-review-web` 后状态 healthy，容器 uid 101，安全头生效，经 8180 反向代理登录 API 成功
+- 坑：云端沙箱的 docker build 容器内没有代理，`npm ci` 卡死（"Exit handler never called"），与 CR-01 构建 Python 镜像的情况相同；仓库 Dockerfile.web 原样构建交给 CI 的 web job 验证
+- 完成标准逐条：登录、上传、任务列表、左右分栏联动、采纳 / 驳回、下载 ✅ · `npm run build` 与 `npm run lint` 通过 ✅ · compose 中 healthy ✅
+- 开 PR 前自审（前端涉及认证与合同数据）：token 只放 sessionStorage，401 时清除并回到登录页；合同文本只作 React 文本节点渲染（无 innerHTML）；CSP 禁止外部脚本与被嵌入；同源代理不开 CORS
+- 下一步：CR-26（交付文档）
