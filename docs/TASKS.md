@@ -155,7 +155,7 @@
   - 依赖：CR-07
   - 文件范围：`SVC/src/contract_review/domain/parsing/segmenter.py` 及测试
   - 完成标准：覆盖 6 种编号体系的单测；跳号和混用时降级并设置 segment_quality；segmentation 评测 F1 ≥ 0.95
-- [ ] **CR-09 评测接入 segmentation 与 classify**
+- [x] **CR-09 评测接入 segmentation 与 classify**
   - 依赖：CR-08
   - 文件范围：`SVC/src/contract_review/evals.py`、`evals/contract-review/`
   - 参考：docs/design/评测与验收.md、`evals/contract-review/files/README.md`

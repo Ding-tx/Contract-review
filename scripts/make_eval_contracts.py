@@ -7,7 +7,8 @@
   （长段落拆分、全半角标点混用、空格丢失）以检验对齐；pdf 来源加入页眉页脚、页码，
   其中一部分不标类型，以检验 normalize 的启发式去除。
 - ``segmentation.jsonl``（条款边界金标准，由生成器按结构直接给出，不依赖切分实现）、
-  ``classify.jsonl``、``findings.jsonl``（AI 起草，``reviewed: false``）。
+  ``classify.jsonl``、``findings.jsonl``（AI 起草，``reviewed: false``；已人工审核
+  ``reviewed: true`` 的记录重新生成时原样保留）。
 
 用法：``uv run python scripts/make_eval_contracts.py [--only case_id ...] [--no-pdf]``
 """
@@ -342,9 +343,19 @@ def generate(only: set[str] | None, with_pdf: bool) -> list[dict[str, Any]]:
     return results
 
 
+def _reviewed_findings() -> dict[str, dict[str, Any]]:
+    """已有 findings.jsonl 中人工审核过（``reviewed: true``）的记录，重新生成时原样保留。"""
+    path = EVAL_DIR / "findings.jsonl"
+    if not path.is_file():
+        return {}
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    return {r["case_id"]: r for r in rows if r.get("reviewed") is True}
+
+
 def write_datasets(results: list[dict[str, Any]]) -> None:
-    """写出 segmentation / classify / findings 三个数据集。"""
+    """写出 segmentation / classify / findings 三个数据集（人工审核过的 findings 不覆盖）。"""
     seg, cls, fnd = [], [], []
+    reviewed = _reviewed_findings()
     for meta in results:
         case = meta["case"]
         ext = "docx" if case["format"] == "docx" else "pdf"
@@ -355,7 +366,9 @@ def write_datasets(results: list[dict[str, Any]]) -> None:
             {**base, "numbering": case["numbering"], "tags": tags, "boundaries": meta["boundaries"]}
         )
         cls.append({**base, "contract_type": case["type"], "tags": tags})
-        if meta["gold"]:
+        if case["case_id"] in reviewed:
+            fnd.append(reviewed[case["case_id"]])
+        elif meta["gold"]:
             fnd.append(
                 {
                     **base,

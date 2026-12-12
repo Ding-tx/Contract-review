@@ -1,14 +1,15 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 1 / M2（解析与结构化）进行中；M1 已合并（PR 8），main CI 全绿
-- 下一个任务：CR-07
+- 当前阶段 / 里程碑：阶段 1 / M2（解析与结构化）CR-06～CR-09 已完成，待 PR 合并；M1 已合并（PR 8），main CI 全绿
+- 下一个任务：CR-10（合同类型识别，M3 起点）
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
   - 待验证：仓库 Dockerfile 原样构建（云端沙箱拉不到 ghcr.io 的 uv 镜像、访问不了 deb.debian.org，只用临时 Dockerfile 验证过，见 CR-01；main CI 不构建应用镜像）。请在你的机器执行 `make up PROFILE=app` 确认
   - 需要你手动改：已有 `.env` 的机器把 `ADP_SERVICE_NAME=` 这一行的行尾注释删掉（见 CR-01"坑"）
   - 待验证：MinerU real 模式（CR-06）。有 MinerU 服务时核对 `/file_parse` 请求与响应字段，样例存 `services/contract-review/tests/fixtures/mineru/`，记录版本号
-- 评测最新结果：未建立
+  - 人工事项（并行，不阻塞）：审核 `evals/contract-review/findings.jsonl` 的 67 条 AI 起草金标准，审核通过的记录把 `reviewed` 改为 `true`（生成器重新生成时会保留）
+- 评测最新结果：segmentation.f1 = 1.000（24 份，2026-12-12，≥ 0.95 ✅）；classify / findings 待 CR-10 / CR-14 接入后首次运行
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 purchase=2025.06
 
 ## 人工决定（只由人填写；AI 遇到【需人工确认】先查这里）
@@ -460,3 +461,22 @@
 - 说明：样例由生成器构造，编号规整，F1 满分不代表真实合同效果；真实合同的切分质量要靠客户环境评测和后续扩充样例（例如条内夹杂列表、附件、编号写在表格里）来检验。
 - 新增依赖 / 配置 / 表字段：无
 - 下一步：CR-09
+
+## 2026-12-12 · CR-09 评测接入 segmentation 与 classify
+- 状态：完成
+- 改动：`SVC/src/contract_review/evals.py`（新建）、`domain/parsing/pipeline.py`（`structure()`：content_list + 可选 docx 段落 → Block → 条款树，评测与之后的 structure 节点共用）、测试 `tests/unit/test_evals.py`；`scripts/make_eval_contracts.py` 重新生成时保留 `reviewed: true` 的 findings；`evals/contract-review/files/README.md`、`docs/design/评测与验收.md` §2 更新样例说明与条款 ID 规则
+- 设计要点：
+  - segmentation：target 读样例 parsed.json（docx 另读原文段落对齐），切分后输出边界；指标 `f1` / `precision` / `recall`（`(clause_id, 起, 止)` 三元组，样例间合并计数）与 `degraded_ratio`（越低越好）；按 `tags`、`numbering` 分组。
+  - classify：指标 `accuracy`，按 `tags` 分组；`make_classify_target(fn)` 供 CR-10 接入识别器。接入前 target 报"未实现"，该子集准确率为 0。
+  - findings：按评测与验收 §3 匹配（checklist_item_id 相同且 clause_ids 有交集，缺失类不要求条款，一对一贪心），输出 `recall.{high,medium,low}`、`recall`、`precision`（只算 risk / missing）、`level_agreement`；按 `reviewed`、`tags` 分组，报告里有 `reviewed=False` / `reviewed=True` 两组。target 由 CR-14 接入。
+- 验证：
+  - `make lint` ✅；`make test-fast` ✅
+  - `make eval P=contract-review SUBSET=segmentation`：24 个样例 0 失败，segmentation.f1 = 1（≥ 0.95，pass），degraded_ratio = 0，报告写到 `reports/contract-review/<时间戳>.{json,md}`（reports/ 不入库）
+  - 不带 SUBSET 跑全部子集：classify.accuracy、findings.* 因 target 未接入为 0，退出码 1。这是预期状态，CR-10 / CR-14 完成后转绿
+- 完成标准逐条：
+  1. ≥ 10 份虚构合同 ✅ 24 份（docx 18、pdf 6 含 2 份扫描件），评测与验收 §5 需要的 purchase-001.docx、lease-scan-003.pdf、sales-amount-mismatch.docx、引用《合同法》的合同（purchase-002 / purchase-003）都在；加密 docx、35MB pdf 由测试运行时生成
+  2. segmentation、classify 标注并注册 ✅；`make eval ... SUBSET=segmentation` 输出报告 ✅
+  3. findings 由 AI 起草（67 条，`reviewed: false`）✅；报告按 reviewed 分组 ✅
+- 观察：baseline 中未运行子集的指标在报告里一律显示 `>=`（如 `perf.p95_seconds_20pages >= 300`），只是 skipped 行的显示问题；perf 子集注册时用 `higher_is_better=False` 后比较方向会正确变为 `<=`，不改评测运行器。
+- 新增依赖 / 配置 / 表字段：无
+- 下一步：开 M2 PR；之后 CR-10
