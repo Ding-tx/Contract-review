@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import asyncio
+import shutil
+import tempfile
+from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 import pytest
 from adp_core.auth import UserRecord, hash_password
@@ -140,3 +144,34 @@ def _docx_document(
 def real_docx() -> Callable[..., bytes]:
     """用 python-docx 生成真实 docx：``real_docx(["第一条 ...", ...], header=..., footer=...)``。"""
     return _docx_document
+
+
+async def _convert_to_pdf(docx: bytes) -> bytes:
+    """soffice --headless --convert-to pdf；返回 PDF 内容。"""
+    soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    assert soffice, "需要 LibreOffice（CI 集成测试 job 会安装 libreoffice-writer）"
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "annotated.docx"
+        src.write_bytes(docx)
+        proc = await asyncio.create_subprocess_exec(
+            soffice,
+            f"-env:UserInstallation=file://{tmp}/profile",
+            "--headless",
+            "--convert-to",
+            "pdf",
+            "--outdir",
+            tmp,
+            str(src),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        await asyncio.wait_for(proc.communicate(), timeout=180)
+        out = Path(tmp) / "annotated.pdf"
+        assert proc.returncode == 0 and out.is_file()
+        return out.read_bytes()
+
+
+@pytest.fixture
+def docx_to_pdf() -> Callable[[bytes], Awaitable[bytes]]:
+    """用 LibreOffice headless 把 docx 转成 PDF（集成测试；CI 的集成 job 会安装 LibreOffice）。"""
+    return _convert_to_pdf

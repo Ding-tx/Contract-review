@@ -101,6 +101,11 @@ class MemoryReviewStore:
         self.findings = list(findings)
         self.replaced += 1
 
+    async def save_artifacts(
+        self, tenant_id: uuid.UUID, task_id: uuid.UUID, docx_key: str, summary_key: str
+    ) -> None:
+        self.artifacts = (docx_key, summary_key)
+
 
 class FakeLaw:
     def __init__(self) -> None:

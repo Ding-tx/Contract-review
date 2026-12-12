@@ -42,6 +42,8 @@ class ReviewState(TypedDict, total=False):
     verified_findings: list[dict[str, Any]]
     citation_dropped: int
     final_count: int
+    final_findings: list[dict[str, Any]]
+    annotated_key: str
     stats: dict[str, Any]
     errors: Annotated[list[str], operator.add]
 

@@ -7,13 +7,21 @@ from uuid import UUID
 
 from adp_core.ids import uuid7
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from contract_review.domain.checklists import ChecklistSpec, parse_checklist
-from contract_review.domain.findings import Finding
-from contract_review.domain.models import AuditEvent, Contract, ReviewTask, TaskStatus
+from contract_review.domain.findings import Finding, LawRef
+from contract_review.domain.models import (
+    TERMINAL_STATUSES,
+    AuditEvent,
+    Contract,
+    ReviewTask,
+    TaskStatus,
+)
 from contract_review.domain.ports import DuplicateContractError
+from contract_review.domain.results import Feedback, StoredFinding
 from contract_review.infra import orm
 
 
@@ -143,6 +151,19 @@ class SqlTaskRepo:
         )
         return None if row is None else _task(row)
 
+    async def cancel(self, tenant_id: UUID, task_id: UUID) -> bool:
+        """条件更新：只有未结束的任务会被置为 cancelled。"""
+        result = await self.session.execute(
+            update(orm.ReviewTask)
+            .where(
+                orm.ReviewTask.tenant_id == tenant_id,
+                orm.ReviewTask.id == task_id,
+                orm.ReviewTask.status.not_in(TERMINAL_STATUSES),
+            )
+            .values(status="cancelled", finished_at=func.now())
+        )
+        return bool(result.rowcount)  # type: ignore[attr-defined]
+
     async def fail(self, task_id: UUID, error_code: int, error_message: str) -> None:
         """标为失败。"""
         await self.session.execute(
@@ -191,9 +212,15 @@ class SqlTaskStateStore:
             return None if row is None else _task(row)
 
     async def _update(self, task_id: UUID, **values: Any) -> None:
+        # 已结束（含被用户取消）的任务不再被 worker 覆盖
         async with self.session_factory() as session:
             await session.execute(
-                update(orm.ReviewTask).where(orm.ReviewTask.id == task_id).values(**values)
+                update(orm.ReviewTask)
+                .where(
+                    orm.ReviewTask.id == task_id,
+                    orm.ReviewTask.status.not_in(TERMINAL_STATUSES),
+                )
+                .values(**values)
             )
             await session.commit()
 
@@ -293,3 +320,108 @@ class SqlReviewStore:
                 for n, f in enumerate(findings)
             )
             await session.commit()
+
+    async def save_artifacts(
+        self, tenant_id: UUID, task_id: UUID, annotated_docx_key: str, summary_json_key: str
+    ) -> None:
+        """按任务 upsert。"""
+        stmt = pg_insert(orm.ReviewArtifact).values(
+            task_id=task_id,
+            tenant_id=tenant_id,
+            annotated_docx_key=annotated_docx_key,
+            summary_json_key=summary_json_key,
+        )
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[orm.ReviewArtifact.task_id],
+            set_={
+                "annotated_docx_key": annotated_docx_key,
+                "summary_json_key": summary_json_key,
+            },
+        )
+        async with self.session_factory() as session:
+            await session.execute(stmt)
+            await session.commit()
+
+
+class SqlResultRepo:
+    """``ResultRepo`` 实现（请求级 session，提交由调用方负责）。"""
+
+    def __init__(self, session: AsyncSession) -> None:
+        """使用调用方的 session。"""
+        self.session = session
+
+    async def annotated_key(self, tenant_id: UUID, task_id: UUID) -> str | None:
+        """review_artifacts.annotated_docx_key。"""
+        key: str | None = await self.session.scalar(
+            select(orm.ReviewArtifact.annotated_docx_key).where(
+                orm.ReviewArtifact.tenant_id == tenant_id, orm.ReviewArtifact.task_id == task_id
+            )
+        )
+        return key
+
+    async def list_findings(
+        self, tenant_id: UUID, task_id: UUID, risk_level: str | None = None
+    ) -> list[StoredFinding]:
+        """按 sort_order；最近一次反馈用 DISTINCT ON 取。"""
+        latest = (
+            select(orm.FindingFeedback.finding_id, orm.FindingFeedback.action)
+            .where(orm.FindingFeedback.tenant_id == tenant_id)
+            .distinct(orm.FindingFeedback.finding_id)
+            .order_by(
+                orm.FindingFeedback.finding_id,
+                orm.FindingFeedback.created_at.desc(),
+                orm.FindingFeedback.id.desc(),
+            )
+            .subquery()
+        )
+        stmt = (
+            select(orm.Finding, latest.c.action)
+            .outerjoin(latest, latest.c.finding_id == orm.Finding.id)
+            .where(orm.Finding.tenant_id == tenant_id, orm.Finding.task_id == task_id)
+            .order_by(orm.Finding.sort_order)
+        )
+        if risk_level is not None:
+            stmt = stmt.where(orm.Finding.risk_level == risk_level)
+        rows = (await self.session.execute(stmt)).all()
+        return [StoredFinding(row.id, _finding(row), action) for row, action in rows]
+
+    async def finding_exists(self, tenant_id: UUID, finding_id: UUID) -> bool:
+        """意见是否存在（限定租户）。"""
+        found = await self.session.scalar(
+            select(orm.Finding.id).where(
+                orm.Finding.tenant_id == tenant_id, orm.Finding.id == finding_id
+            )
+        )
+        return found is not None
+
+    async def add_feedback(self, tenant_id: UUID, feedback: Feedback) -> None:
+        """追加反馈。"""
+        self.session.add(
+            orm.FindingFeedback(
+                id=feedback.id,
+                tenant_id=tenant_id,
+                finding_id=feedback.finding_id,
+                action=feedback.action,
+                edited_text=feedback.edited_text,
+                reason=feedback.reason,
+                user_id=feedback.user_id,
+            )
+        )
+        await self.session.flush()
+
+
+def _finding(row: orm.Finding) -> Finding:
+    return Finding(
+        source=row.source,
+        checklist_item_id=row.checklist_item_id,
+        verdict=row.verdict,
+        risk_level=row.risk_level,
+        title=row.title,
+        clause_ids=list(row.clause_ids or []),
+        quote=row.quote,
+        locator=row.locator,
+        reason=row.reason,
+        suggestion=row.suggestion,
+        law_refs=[LawRef.model_validate(r) for r in row.law_refs or []],
+        citation_status=row.citation_status,
+    )

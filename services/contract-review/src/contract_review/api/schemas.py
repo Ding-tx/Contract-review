@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import AnyUrl, BaseModel, Field
+from pydantic import BaseModel, Field, HttpUrl
 
 ContractType = Literal[
     "purchase",
@@ -93,7 +93,7 @@ class CreateReviewRequest(BaseModel):
 
     contract_id: UUID = Field(description="合同 ID")
     checklist_version: str | None = Field(None, description="不填用当前激活版本")
-    callback_url: AnyUrl | None = None
+    callback_url: HttpUrl | None = None
 
 
 class LawRefOut(BaseModel):
@@ -128,5 +128,5 @@ class FeedbackRequest(BaseModel):
     """对意见反馈。"""
 
     action: FeedbackAction
-    edited_text: str | None = None
+    edited_text: str | None = Field(None, max_length=5000)
     reason: str | None = Field(None, max_length=500)

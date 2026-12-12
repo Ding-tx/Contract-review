@@ -19,6 +19,7 @@ from adp_core.logging import get_logger
 
 from contract_review.domain.checklists import ChecklistItemSpec, ChecklistSpec
 from contract_review.domain.classify import classify_contract
+from contract_review.domain.export.docx_annotator import annotate_docx, build_annotated_docx
 from contract_review.domain.findings import RISK_ORDER, Finding
 from contract_review.domain.models import Contract
 from contract_review.domain.parsing.locator import SourceParagraph
@@ -44,6 +45,7 @@ AGENT_QUEUE_MAX = 8
 AGENT_CONCURRENCY = 2
 ParagraphReader = Callable[[bytes], Sequence[SourceParagraph]]
 State = Mapping[str, Any]
+DOCX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
 def review_key(tenant_id: str, task_id: str, name: str) -> str:
@@ -80,6 +82,19 @@ class Parsed:
     clauses: list[ClauseNode]
 
 
+def locator(f: Finding, text: ContractText, blocks: Mapping[str, Block]) -> dict[str, Any] | None:
+    """意见在原文中的位置：所引条款的块 ID，以及首块的段落下标 / 页码（前端联动、导出用）。"""
+    ids = text.block_ids(f.clause_ids)
+    if not ids:
+        return None
+    first = blocks.get(ids[0])
+    return {
+        "block_ids": ids,
+        "paragraph_idx": first.source_ref.paragraph_idx if first else None,
+        "page": first.page if first else None,
+    }
+
+
 def _findings(rows: Sequence[Mapping[str, Any]]) -> list[Finding]:
     return [Finding.model_validate(r) for r in rows]
 
@@ -110,6 +125,7 @@ class ReviewNodes:
             "agent_review": self.agent_review,
             "verify_citations": self.verify_citations,
             "aggregate": self.aggregate,
+            "export": self.export,
         }
 
     # ------------------------------------------------------------ 加载
@@ -305,13 +321,50 @@ class ReviewNodes:
     async def aggregate(self, state: State) -> dict[str, Any]:
         """去重、排序、统计，最终意见写库（整体替换，续跑幂等）。"""
         parsed = await self._load_parsed(state)
-        order = ContractText(parsed.blocks, parsed.clauses).order
+        text = ContractText(parsed.blocks, parsed.clauses)
         result = aggregate(
             _findings(state.get("verified_findings", [])),
-            order,
+            text.order,
             citation_dropped=state.get("citation_dropped", 0),
         )
+        blocks = {b.block_id: b for b in parsed.blocks}
+        final = [
+            f.model_copy(update={"locator": locator(f, text, blocks)}) for f in result.findings
+        ]
         await self.deps.store.replace_findings(
-            UUID(state["tenant_id"]), UUID(state["task_id"]), result.findings
+            UUID(state["tenant_id"]), UUID(state["task_id"]), final
         )
-        return {"final_count": len(result.findings), "stats": result.stats}
+        return {"final_count": len(final), "final_findings": _dump(final), "stats": result.stats}
+
+    async def export(self, state: State) -> dict[str, Any]:
+        """批注版 docx（docx 来源在原文上批注，pdf 来源按块重新生成）+ 汇总 JSON。"""
+        contract = await self._load_contract(state)
+        parsed = await self._load_parsed(state)
+        findings = _findings(state.get("final_findings", []))
+        if contract.file_type == "docx":
+            original = await self.deps.files.get(contract.file_key)
+            data, report = annotate_docx(original, parsed.blocks, parsed.clauses, findings)
+        else:
+            data, report = build_annotated_docx(parsed.blocks, parsed.clauses, findings)
+        tenant, task = state["tenant_id"], state["task_id"]
+        docx_key = review_key(tenant, task, "annotated.docx")
+        summary_key = review_key(tenant, task, "summary.json")
+        await self.deps.files.put(docx_key, data, DOCX_CONTENT_TYPE)
+        summary = {
+            "task_id": task,
+            "contract_type": state.get("contract_type"),
+            "stats": state.get("stats", {}),
+            "findings": _dump(findings),
+        }
+        await self.deps.files.put(
+            summary_key, json.dumps(summary, ensure_ascii=False).encode(), "application/json"
+        )
+        await self.deps.store.save_artifacts(UUID(tenant), UUID(task), docx_key, summary_key)
+        _log.info(
+            "export_done",
+            findings=report.findings,
+            exact=report.exact,
+            paragraph=report.paragraph,
+            fallback=report.fallback,
+        )
+        return {"annotated_key": docx_key}

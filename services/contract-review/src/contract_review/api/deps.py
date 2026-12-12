@@ -17,9 +17,15 @@ from contract_review.domain.checklists import ChecklistService
 from contract_review.domain.contracts import ContractService
 from contract_review.domain.models import Actor
 from contract_review.domain.ports import TaskQueue
+from contract_review.domain.results import ResultService
 from contract_review.domain.reviews import ReviewService
 from contract_review.infra.repo_checklists import SqlChecklistRepo
-from contract_review.infra.repo_sqlalchemy import SqlAuditLog, SqlContractRepo, SqlTaskRepo
+from contract_review.infra.repo_sqlalchemy import (
+    SqlAuditLog,
+    SqlContractRepo,
+    SqlResultRepo,
+    SqlTaskRepo,
+)
 from contract_review.settings import Settings
 
 
@@ -102,6 +108,16 @@ def get_review_service(container: ContainerDep, session: SessionDep) -> ReviewSe
 
 
 ReviewServiceDep = Annotated[ReviewService, Depends(get_review_service)]
+
+
+def get_result_service(session: SessionDep, storage: StorageDep) -> ResultService:
+    """审查结果用例。"""
+    return ResultService(
+        SqlTaskRepo(session), SqlResultRepo(session), storage, SqlAuditLog(session), session
+    )
+
+
+ResultServiceDep = Annotated[ResultService, Depends(get_result_service)]
 
 
 def get_checklist_service(session: SessionDep) -> ChecklistService:

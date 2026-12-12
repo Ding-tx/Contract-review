@@ -81,13 +81,18 @@ class ContractText:
         self._text = text
         self.full = _Normalized.of("\n".join(b.text for b in blocks))
 
-    def scope(self, clause_ids: Iterable[str]) -> _Normalized | None:
-        """所引条款的文本；没有可用条款时为 None。"""
+    def block_ids(self, clause_ids: Iterable[str]) -> list[str]:
+        """所引条款（含子条款）的块 ID，按出现顺序去重。"""
         seen: list[str] = []
         for cid in clause_ids:
             for bid in self._blocks.get(cid, []):
                 if bid not in seen:
                     seen.append(bid)
+        return seen
+
+    def scope(self, clause_ids: Iterable[str]) -> _Normalized | None:
+        """所引条款的文本；没有可用条款时为 None。"""
+        seen = self.block_ids(clause_ids)
         if not seen:
             return None
         return _Normalized.of("\n".join(self._text[b] for b in seen if b in self._text))

@@ -83,3 +83,30 @@ def test_module_level_logger_created_before_configure_uses_new_config() -> None:
     (record,) = _lines(buf)
     assert record["service"] == "late-svc"
     assert record["logger"] == "early.module"
+
+
+def _raise_chained() -> None:
+    try:
+        raise KeyError("甲方：某某科技有限公司 证件号 110101199001011234")
+    except KeyError as inner:
+        raise ValueError("INSERT … [parameters: ('合同正文第三条付款方式',)]") from inner
+
+
+@pytest.mark.parametrize("how", ["exception", "exc_info_obj"])
+def test_exception_logged_without_message(stream: io.StringIO, how: str) -> None:
+    log = get_logger(__name__)
+    try:
+        _raise_chained()
+    except ValueError as exc:
+        if how == "exception":
+            log.exception("boom", task_id="t-1")
+        else:
+            log.error("boom", exc_info=exc)
+    (record,) = _lines(stream)
+    text = json.dumps(record, ensure_ascii=False)
+    assert "合同正文" not in text and "某某科技" not in text and "1101011990" not in text
+    rendered = str(record["exception"])
+    assert rendered.startswith("builtins.ValueError at ")
+    assert "_raise_chained" in rendered
+    assert "caused by builtins.KeyError" in rendered
+    assert "exc_info" not in record

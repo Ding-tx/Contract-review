@@ -68,7 +68,7 @@ paths:
               properties:
                 contract_id: {type: string, format: uuid}
                 checklist_version: {type: string, description: 不填用当前激活版本}
-                callback_url: {type: string, format: uri}
+                callback_url: {type: string, format: uri, description: "http/https 地址；任务结束（succeeded / failed / cancelled）时 POST 一次 ReviewCallback，签名见 X-Signature"}
       responses:
         "200": {description: 已创建, content: {application/json: {schema: {$ref: '#/components/schemas/TaskEnvelope'}}}}
   /api/v1/reviews/{task_id}:
@@ -81,8 +81,12 @@ paths:
   /api/v1/reviews/{task_id}/cancel:
     post:
       summary: 取消任务
+      description: 未结束的任务置为 cancelled，worker 在下一个节点边界停止；已取消的再次取消直接返回；已成功或失败的返回 409（10005）。
       parameters: [{$ref: '#/components/parameters/TaskId'}]
-      responses: {"200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/TaskEnvelope'}}}}}
+      responses:
+        "200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/TaskEnvelope'}}}}
+        "404": {$ref: '#/components/responses/Error'}
+        "409": {$ref: '#/components/responses/Error'}
   /api/v1/reviews/{task_id}/findings:
     get:
       summary: 审查意见列表
@@ -90,13 +94,15 @@ paths:
         - {$ref: '#/components/parameters/TaskId'}
         - {name: risk_level, in: query, schema: {type: string, enum: [high, medium, low]}}
       responses:
-        "200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/FindingListEnvelope'}}}}
+        "200": {description: 成功（按 sort_order 排序；feedback 为最近一次反馈）, content: {application/json: {schema: {$ref: '#/components/schemas/FindingListEnvelope'}}}}
+        "404": {$ref: '#/components/responses/Error'}
   /api/v1/reviews/{task_id}/annotated.docx:
     get:
       summary: 下载批注版 Word
       parameters: [{$ref: '#/components/parameters/TaskId'}]
       responses:
         "200": {description: docx 文件, content: {application/vnd.openxmlformats-officedocument.wordprocessingml.document: {schema: {type: string, format: binary}}}}
+        "404": {$ref: '#/components/responses/Error'}
         "409": {$ref: '#/components/responses/Error'}
   /api/v1/findings/{finding_id}/feedback:
     post:
@@ -111,9 +117,12 @@ paths:
               required: [action]
               properties:
                 action: {type: string, enum: [accept, reject, edit]}
-                edited_text: {type: string}
+                edited_text: {type: string, maxLength: 5000, description: "action=edit 时必填：修改后的意见"}
                 reason: {type: string, maxLength: 500}
-      responses: {"200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/EmptyEnvelope'}}}}}
+      responses:
+        "200": {description: 成功（同一意见可多次反馈，以最近一次为准）, content: {application/json: {schema: {$ref: '#/components/schemas/EmptyEnvelope'}}}}
+        "400": {$ref: '#/components/responses/Error'}
+        "404": {$ref: '#/components/responses/Error'}
   /api/v1/checklists:
     post:
       summary: 导入审查清单（YAML）
@@ -170,6 +179,21 @@ components:
         error_code: {type: [integer, "null"]}
         error_message: {type: [string, "null"]}
         created_at: {type: string, format: date-time}
+        finished_at: {type: [string, "null"], format: date-time}
+    ReviewCallback:
+      type: object
+      description: |
+        任务结束时 POST 到 callback_url 的请求体（Content-Type: application/json）。
+        请求头 X-Signature = hex(HMAC-SHA256(原始请求体字节, CR_CALLBACK_SECRET))，X-Event = review.finished。
+        非 2xx 或连接失败时重试 3 次（间隔 1、2、4 秒）；调用方应按 task_id 幂等处理。
+      required: [task_id, contract_id, status, stats]
+      properties:
+        task_id: {type: string, format: uuid}
+        contract_id: {type: string, format: uuid}
+        status: {type: string, enum: [succeeded, failed, cancelled]}
+        stats: {type: object}
+        error_code: {type: [integer, "null"]}
+        error_message: {type: [string, "null"]}
         finished_at: {type: [string, "null"], format: date-time}
     LawRef:
       type: object

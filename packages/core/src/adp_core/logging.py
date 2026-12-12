@@ -2,6 +2,7 @@
 
 - JSON 单行输出到 stdout，必带字段：``ts``、``level``、``service``、``trace_id``、``event``。
 - 脱敏 processor 对 ``REDACT_KEYS`` 中的键做掩码（含嵌套 dict / list）。
+- 异常只输出类型链与调用栈位置，不输出异常消息（消息里可能带 SQL 参数、模型输出或业务正文）。
 - trace_id 保存在 contextvar 中，由 ``adp_core.fastapi.TraceMiddleware`` 在请求入口设置。
 """
 
@@ -9,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import sys
+import traceback
 import uuid
 from collections.abc import MutableMapping
 from contextvars import ContextVar, Token
@@ -72,6 +74,40 @@ def redact_processor(_: WrappedLogger, __: str, event_dict: EventDict) -> EventD
     return event_dict
 
 
+def _exception_of(value: Any) -> BaseException | None:
+    if isinstance(value, BaseException):
+        return value
+    if isinstance(value, tuple) and len(value) == 3 and isinstance(value[1], BaseException):
+        return value[1]
+    if value is True:
+        return sys.exc_info()[1]
+    return None
+
+
+def format_exception_safe(exc: BaseException) -> str:
+    """异常类型链 + 栈帧位置（文件:行 函数），不含异常消息与局部变量。"""
+    parts: list[str] = []
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        frames = traceback.extract_tb(current.__traceback__)
+        where = " < ".join(f"{f.filename.rsplit('/', 1)[-1]}:{f.lineno} {f.name}" for f in frames)
+        cls = type(current)
+        parts.append(f"{cls.__module__}.{cls.__qualname__}" + (f" at {where}" if where else ""))
+        current = current.__cause__ or current.__context__
+    return " <- caused by ".join(parts)
+
+
+def safe_exc_info_processor(_: WrappedLogger, __: str, event_dict: EventDict) -> EventDict:
+    """替代 structlog 的 ``format_exc_info``：输出 ``exception`` 字段但不含异常消息。"""
+    value = event_dict.pop("exc_info", None)
+    exc = _exception_of(value)
+    if exc is not None:
+        event_dict["exception"] = format_exception_safe(exc)
+    return event_dict
+
+
 def _add_context(_: WrappedLogger, __: str, event_dict: EventDict) -> EventDict:
     if "logger_name" in event_dict:
         event_dict.setdefault("logger", event_dict.pop("logger_name"))
@@ -90,7 +126,7 @@ def configure_logging(service: str, level: str = "INFO", stream: TextIO | None =
             structlog.processors.add_log_level,
             structlog.processors.TimeStamper(fmt="iso", utc=True, key="ts"),
             _add_context,
-            structlog.processors.format_exc_info,
+            safe_exc_info_processor,
             redact_processor,
             structlog.processors.JSONRenderer(ensure_ascii=False),
         ],

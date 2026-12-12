@@ -1,21 +1,26 @@
-"""CR-05：状态图、执行器（状态流转与进度）、创建 / 查询任务。"""
+"""CR-05：状态图、执行器（状态流转与进度）、创建 / 查询任务；CR-22：取消与结束回调。"""
 
+import hashlib
+import hmac
+import json
 import uuid
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
+import httpx
 import pytest
 from adp_core.auth import Principal, issue_token
 from adp_core.errors import AppError
 from adp_core.logging import reset_trace_id, set_trace_id
 from adp_core.storage import InMemoryStorage
 from contract_review.api.deps import get_review_service
-from contract_review.domain.models import Actor, AuditEvent, Contract, ReviewTask
+from contract_review.domain.models import TERMINAL_STATUSES, Actor, AuditEvent, Contract, ReviewTask
 from contract_review.domain.review.runner import ReviewRunner
 from contract_review.domain.review.workflow import NODE_PROGRESS, ReviewState, build_review_graph
 from contract_review.domain.reviews import ReviewService
+from contract_review.infra.callback import HttpCallbackNotifier, callback_body, sign
 from contract_review.main import create_app
 from contract_review.settings import Settings
 from fastapi.testclient import TestClient
@@ -163,6 +168,13 @@ class MemoryTasks:
             self.rows[task_id], status="failed", error_code=error_code, error_message=error_message
         )
 
+    async def cancel(self, tenant_id: uuid.UUID, task_id: uuid.UUID) -> bool:
+        t = self.rows.get(task_id)
+        if t is None or t.tenant_id != tenant_id or t.status in TERMINAL_STATUSES:
+            return False
+        self.rows[task_id] = replace(t, status="cancelled", finished_at=datetime.now(UTC))
+        return True
+
 
 class MemoryQueue:
     def __init__(self, fail: bool = False) -> None:
@@ -263,3 +275,223 @@ def test_review_endpoints(make_settings: Callable[..., Settings]) -> None:
     assert (missing.status_code, missing.json()["code"]) == (404, 10004)
     bad = client.post("/api/v1/reviews", headers=headers, json={"contract_id": str(uuid.uuid4())})
     assert bad.status_code == 404
+
+
+# ---------- CR-22 取消与回调 ----------
+
+SECRET = "test-callback-secret"
+
+
+def _cancel_svc() -> tuple[ReviewService, MemoryTasks, Recorder]:
+    tasks, rec = MemoryTasks(), Recorder()
+    return ReviewService(MemoryContracts(_contract()), tasks, MemoryQueue(), rec, rec), tasks, rec
+
+
+# ---------- 取消：服务 ----------
+
+
+@pytest.mark.parametrize("status", ["pending", "parsing", "reviewing", "exporting"])
+async def test_cancel_unfinished_task(status: str) -> None:
+    svc, tasks, rec = _cancel_svc()
+    task = await tasks.add(_task(status=status))
+    got = await svc.cancel(ACTOR, task.id)
+    assert got.status == "cancelled"
+    assert got.finished_at is not None
+    assert [e.action for e in rec.events] == ["cancel_review"]
+    assert rec.commits == 1
+
+
+async def test_cancel_is_idempotent_for_cancelled_task() -> None:
+    svc, tasks, rec = _cancel_svc()
+    task = await tasks.add(_task(status="cancelled"))
+    assert (await svc.cancel(ACTOR, task.id)).status == "cancelled"
+    assert rec.events == []
+
+
+@pytest.mark.parametrize("status", ["succeeded", "failed"])
+async def test_cancel_finished_task_conflicts(status: str) -> None:
+    svc, tasks, _ = _cancel_svc()
+    task = await tasks.add(_task(status=status))
+    with pytest.raises(AppError) as exc:
+        await svc.cancel(ACTOR, task.id)
+    assert exc.value.code == 10005
+
+
+async def test_cancel_other_tenant_task_is_404() -> None:
+    svc, tasks, _ = _cancel_svc()
+    task = await tasks.add(replace(_task(), tenant_id=uuid.uuid4()))
+    with pytest.raises(AppError) as exc:
+        await svc.cancel(ACTOR, task.id)
+    assert exc.value.code == 10004
+
+
+def test_cancel_endpoint(make_settings: Callable[..., Settings]) -> None:
+    settings = make_settings()
+    svc, tasks, _ = _cancel_svc()
+    app = create_app(settings, storage=InMemoryStorage(), readiness_checks=[], queue=MemoryQueue())
+    app.dependency_overrides[get_review_service] = lambda: svc
+    principal = Principal(sub=str(USER), tenant_id=str(TENANT), role="legal_staff")
+    token = issue_token(principal, settings.jwt_secret.get_secret_value(), 5)[0]
+    client = TestClient(app, headers={"Authorization": f"Bearer {token}"})
+    running = _task(status="reviewing")
+    done = _task(status="succeeded")
+    tasks.rows.update({running.id: running, done.id: done})
+    resp = client.post(f"/api/v1/reviews/{running.id}/cancel")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["data"]["status"] == "cancelled"
+    conflict = client.post(f"/api/v1/reviews/{done.id}/cancel")
+    assert (conflict.status_code, conflict.json()["code"]) == (409, 10005)
+    missing = client.post(f"/api/v1/reviews/{uuid.uuid4()}/cancel")
+    assert missing.status_code == 404
+
+
+# ---------- 取消：执行器在节点边界停止 ----------
+
+
+class Notifier:
+    def __init__(self) -> None:
+        self.sent: list[ReviewTask] = []
+
+    async def notify(self, task: ReviewTask) -> bool:
+        self.sent.append(task)
+        return True
+
+
+async def test_runner_stops_at_next_node_boundary_after_cancel() -> None:
+    store = MemoryStateStore(_task(callback_url="https://example.com/hook"))
+    visited: list[str] = []
+
+    async def classify(state: ReviewState) -> dict[str, Any]:
+        visited.append("classify")
+        assert store.task is not None
+        store.task = replace(store.task, status="cancelled")  # 用户在此节点执行中取消
+        return {}
+
+    async def rule_check(state: ReviewState) -> dict[str, Any]:
+        visited.append("rule_checks")
+        return {}
+
+    notifier = Notifier()
+    graph = build_review_graph({"classify": classify, "rule_checks": rule_check})
+    assert await ReviewRunner(store, graph, notifier).run(uuid.uuid4()) == "cancelled"
+    assert visited == ["classify"]
+    assert store.finished is None  # 不覆盖 cancelled
+    assert [t.status for t in notifier.sent] == ["cancelled"]
+
+
+async def test_runner_calls_back_once_after_finish() -> None:
+    store = MemoryStateStore(_task(callback_url="https://example.com/hook"))
+
+    class FinishingStore(MemoryStateStore):
+        async def mark_finished(self, task_id: uuid.UUID, status: str, **kw: Any) -> None:
+            await super().mark_finished(task_id, status, **kw)
+            assert self.task is not None
+            self.task = replace(self.task, status=status)  # type: ignore[arg-type]
+
+    store = FinishingStore(store.task)
+    notifier = Notifier()
+    assert await ReviewRunner(store, build_review_graph(), notifier).run(uuid.uuid4()) == (
+        "succeeded"
+    )
+    assert [t.status for t in notifier.sent] == ["succeeded"]
+    # 重复投递：已结束任务直接跳过，不再回调
+    assert await ReviewRunner(store, build_review_graph(), notifier).run(uuid.uuid4()) == (
+        "succeeded"
+    )
+    assert len(notifier.sent) == 1
+
+
+async def test_runner_without_callback_url_does_not_notify() -> None:
+    notifier = Notifier()
+    await ReviewRunner(MemoryStateStore(_task()), build_review_graph(), notifier).run(uuid.uuid4())
+    assert notifier.sent == []
+
+
+# ---------- 回调：HTTP ----------
+
+
+def _done_task() -> ReviewTask:
+    return _task(
+        status="succeeded",
+        progress=100,
+        stats={"high": 1},
+        callback_url="https://callback.example.com/review",
+        finished_at=datetime(2026, 12, 12, tzinfo=UTC),
+    )
+
+
+async def test_callback_signs_exact_body() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(204)
+
+    task = _done_task()
+    notifier = HttpCallbackNotifier(SECRET, transport=httpx.MockTransport(handler))
+    assert await notifier.notify(task) is True
+    (req,) = seen
+    body = req.content
+    expected = hmac.new(SECRET.encode(), body, hashlib.sha256).hexdigest()
+    assert req.headers["X-Signature"] == expected == sign(body, SECRET)
+    assert req.headers["X-Event"] == "review.finished"
+    payload = json.loads(body)
+    assert payload["task_id"] == str(task.id)
+    assert (payload["status"], payload["stats"]) == ("succeeded", {"high": 1})
+    assert set(payload) == {
+        "task_id",
+        "contract_id",
+        "status",
+        "stats",
+        "error_code",
+        "error_message",
+        "finished_at",
+    }
+    assert body == callback_body(task)
+
+
+async def test_callback_retries_three_times_with_backoff() -> None:
+    calls: list[int] = []
+    sleeps: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        if len(calls) == 2:
+            raise httpx.ConnectError("down", request=request)
+        return httpx.Response(500)
+
+    async def fake_sleep(s: float) -> None:
+        sleeps.append(s)
+
+    notifier = HttpCallbackNotifier(
+        SECRET, transport=httpx.MockTransport(handler), sleep=fake_sleep
+    )
+    assert await notifier.notify(_done_task()) is False
+    assert len(calls) == 4
+    assert sleeps == [1.0, 2.0, 4.0]
+
+
+async def test_callback_succeeds_after_retry_and_ignores_redirect() -> None:
+    codes = iter([302, 200])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        code = next(codes)
+        headers = {"Location": "http://169.254.169.254/"} if code == 302 else {}
+        return httpx.Response(code, headers=headers)
+
+    async def fake_sleep(s: float) -> None:
+        pass
+
+    notifier = HttpCallbackNotifier(
+        SECRET, transport=httpx.MockTransport(handler), sleep=fake_sleep
+    )
+    assert await notifier.notify(_done_task()) is True
+
+
+async def test_runner_notifies_task_cancelled_while_queued() -> None:
+    notifier = Notifier()
+    task = _task(status="cancelled", callback_url="https://example.com/hook")
+    store = MemoryStateStore(task)
+    assert await ReviewRunner(store, build_review_graph(), notifier).run(task.id) == "cancelled"
+    assert store.history == []
+    assert [t.status for t in notifier.sent] == ["cancelled"]
