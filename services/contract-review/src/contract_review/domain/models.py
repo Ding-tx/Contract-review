@@ -9,6 +9,16 @@ from uuid import UUID
 
 FileType = Literal["docx", "pdf"]
 Stance = Literal["party_a", "party_b", "neutral"]
+ContractType = Literal[
+    "purchase",
+    "sales",
+    "tech_service",
+    "lease",
+    "labor_outsourcing",
+    "nda",
+    "loan_guarantee",
+    "other",
+]
 TaskStatus = Literal[
     "pending", "parsing", "reviewing", "exporting", "succeeded", "failed", "cancelled"
 ]

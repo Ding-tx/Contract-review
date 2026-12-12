@@ -38,6 +38,10 @@ class Settings(BaseServiceSettings):
     agent_max_steps: int = Field(6, description="单点审查 Agent 最大步数")
     agent_max_items: int = Field(8, description="单个任务送 Agent 深审的清单项上限")
     retention_days: int = Field(180, description="合同与结果保留天数")
+    prompt_versions: dict[str, str] = Field(
+        default_factory=lambda: {"classify": "v1", "checklist_item": "v1"},
+        description="Prompt 名 → 使用中的版本（JSON）；未列出的用 v1",
+    )
     callback_secret: SecretStr = Field(
         SecretStr("change-me"), description="任务回调 HMAC-SHA256 签名密钥"
     )
@@ -46,3 +50,7 @@ class Settings(BaseServiceSettings):
     def service(self) -> str:
         """日志中的服务名。"""
         return self.service_name or SERVICE_NAME
+
+    def prompt_version(self, name: str) -> str:
+        """某个 Prompt 当前使用的版本。"""
+        return self.prompt_versions.get(name, "v1")

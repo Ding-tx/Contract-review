@@ -165,20 +165,20 @@
     3. findings 子集由 AI 起草金标准，标注 `"reviewed": false`；评测报告区分 reviewed / 未 reviewed 两组。金标准人工审核是并行的人工事项，不阻塞后续任务
 
 ### M3 审查 workflow（验收：findings 评测达到 baseline，UC3/UC4/UC5 通过）
-- [ ] **CR-10 合同类型识别**
+- [x] **CR-10 合同类型识别**（真实模型评测待验）
   - 依赖：CR-08
   - 文件范围：`SVC/src/contract_review/domain/classify.py`、`SVC/src/contract_review/prompts/classify.v1.jinja2`
   - 完成标准：FakeLLM 单测；真实模型 classify 准确率 ≥ 0.92（eval 结果写 PROGRESS）
-- [ ] **CR-11 确定性规则**
+- [x] **CR-11 确定性规则**
   - 依赖：CR-08
   - 文件范围：`SVC/src/contract_review/domain/rules/*.py`
   - 参考：docs/design/技术设计.md §3.3
   - 完成标准：中文大写金额解析覆盖"万/亿/角/分/整"；UC3 通过；每条规则至少 5 个单测
-- [ ] **CR-12 清单导入与清单驱动审查**
+- [x] **CR-12 清单导入与清单驱动审查**
   - 依赖：CR-10
   - 文件范围：`SVC/src/contract_review/api/routes_checklists.py`、`SVC/src/contract_review/domain/review/checklist_runner.py`、`SVC/src/contract_review/prompts/checklist_item.v1.jinja2`、`deploy/seed/contract-review/checklists/`
   - 完成标准：YAML 导入校验（缺字段报错）；批量 3–5 项一次调用；输出走 Pydantic 校验；FakeLLM 单测覆盖 risk/ok/missing/na 四种结论
-- [ ] **CR-13 法规库导入（mcp-law-search 数据部分）**
+- [x] **CR-13 法规库导入（mcp-law-search 数据部分）**（完整法规文本待人工放入）
   - 依赖：阶段 0
   - 文件范围：`services/mcp-law-search/`（骨架、migrate.py、migrations/、index/）、`deploy/seed/law-kb/`
   - 参考：`deploy/seed/law-kb/README.md`、docs/design/数据模型.md §3

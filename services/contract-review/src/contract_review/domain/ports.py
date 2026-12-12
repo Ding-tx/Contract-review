@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 from uuid import UUID
 
+from pydantic import BaseModel
+
 from contract_review.domain.models import AuditEvent, Contract, ReviewTask, TaskStatus
+
+if TYPE_CHECKING:
+    from contract_review.domain.checklists import Checklist
+
+T = TypeVar("T", bound=BaseModel)
+Message = dict[str, Any]
 
 
 class FileStore(Protocol):
@@ -124,4 +132,49 @@ class Parser(Protocol):
 
     async def parse(self, data: bytes, file_type: str, filename: str) -> ContentList:
         """解析一个文件。"""
+        ...
+
+
+class LLMClient(Protocol):
+    """结构化输出的模型调用（infra.llm.GatewayLLM 基于 adp_llm.Gateway 实现）。
+
+    ``model`` 为逻辑模型名（chat-main / chat-fast）；``name`` 用于 trace 与用量统计。
+    输出不符合 ``response_model`` 时由实现负责重试，最终失败抛 AppError(20002)。
+    """
+
+    async def structured(
+        self, model: str, messages: list[Message], response_model: type[T], *, name: str
+    ) -> T:
+        """返回校验后的结构化结果。"""
+        ...
+
+
+class PromptRenderer(Protocol):
+    """Prompt 模板渲染（adp_llm.PromptRegistry 满足此接口）。"""
+
+    def render(self, name: str, version: str = "v1", **variables: Any) -> str:
+        """渲染 ``<name>.<version>.jinja2``。"""
+        ...
+
+
+class ChecklistRepo(Protocol):
+    """审查清单持久化。"""
+
+    async def upsert(self, checklist: Checklist, source_yaml: str) -> Checklist:
+        """按（租户, 类型, 版本）新增或覆盖清单项。
+
+        返回入库后的清单；已存在时沿用原 ID 与激活状态。
+        """
+        ...
+
+    async def activate(self, tenant_id: UUID, contract_type: str, checklist_id: UUID) -> None:
+        """把该清单设为该类型唯一的激活版本。"""
+        ...
+
+    async def list(self, tenant_id: UUID) -> list[Checklist]:
+        """租户全部清单。"""
+        ...
+
+    async def get_active(self, tenant_id: UUID, contract_type: str) -> Checklist | None:
+        """某类型当前激活的清单。"""
         ...

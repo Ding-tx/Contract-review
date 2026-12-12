@@ -1,16 +1,19 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 1 / M2（解析与结构化）CR-06～CR-09 已完成，待 PR 合并；M1 已合并（PR 8），main CI 全绿
-- 下一个任务：CR-10（合同类型识别，M3 起点）
+- 当前阶段 / 里程碑：阶段 1 / M3（审查 workflow）进行中：CR-10～CR-13 已完成，待 PR 合并；M2 已合并（PR 9）
+- 下一个任务：CR-14（混合检索）
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
   - 待验证：仓库 Dockerfile 原样构建（云端沙箱拉不到 ghcr.io 的 uv 镜像、访问不了 deb.debian.org，只用临时 Dockerfile 验证过，见 CR-01；main CI 不构建应用镜像）。请在你的机器执行 `make up PROFILE=app` 确认
   - 需要你手动改：已有 `.env` 的机器把 `ADP_SERVICE_NAME=` 这一行的行尾注释删掉（见 CR-01"坑"）
   - 待验证：MinerU real 模式（CR-06）。有 MinerU 服务时核对 `/file_parse` 请求与响应字段，样例存 `services/contract-review/tests/fixtures/mineru/`，记录版本号
+  - 待验证：classify 真实模型准确率 ≥ 0.92（CR-10）。配置 `ADP_LLM_ENDPOINTS` 的 chat-fast 后执行 `make eval P=contract-review SUBSET=classify`，结果写本文件
+  - 需要你提供：完整法规文本（CR-13）。按 `deploy/seed/law-kb/README.md` 整理为 `laws/<law_id>.md` 后执行 `make seed S=law-kb`；配置 embed（bge-m3）端点后重跑一次生成向量
+  - 需要你审定：8 份审查清单（CR-12，`deploy/seed/contract-review/checklists/`）为 AI 起草的开发用版本，每类 5 到 6 项，请法务主管提供或审定正式清单后重新 `make seed S=contract-review`
   - 人工事项（并行，不阻塞）：审核 `evals/contract-review/findings.jsonl` 的 67 条 AI 起草金标准，审核通过的记录把 `reviewed` 改为 `true`（生成器重新生成时会保留）
-- 评测最新结果：segmentation.f1 = 1.000（24 份，2026-12-12，≥ 0.95 ✅）；classify / findings 待 CR-10 / CR-14 接入后首次运行
-- 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 purchase=2025.06
+- 评测最新结果：segmentation.f1 = 1.000（24 份，2026-12-12，≥ 0.95 ✅）；classify 待模型端点；findings 待 CR-18 / CR-19 接入
+- 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 8 类均为 2025.06（purchase 原 5 项 + AI 起草）
 
 ## 人工决定（只由人填写；AI 遇到【需人工确认】先查这里）
 | 日期 | 任务 / 问题 | 决定 |
@@ -480,3 +483,76 @@
 - 观察：baseline 中未运行子集的指标在报告里一律显示 `>=`（如 `perf.p95_seconds_20pages >= 300`），只是 skipped 行的显示问题；perf 子集注册时用 `higher_is_better=False` 后比较方向会正确变为 `<=`，不改评测运行器。
 - 新增依赖 / 配置 / 表字段：无
 - 下一步：开 M2 PR；之后 CR-10
+
+## 2026-12-12 · PR 9（M2）合并
+- PR 9 合并为 main 2843df6；PR 上 lint / test-fast / contract-test ✅；main 推送后 run 48936048472：lint / test-fast / contract-test ✅、make test（infra）✅。
+
+## 2026-12-12 · CR-10 合同类型识别
+- 状态：完成（真实模型评测待验，见待验证清单）
+- 改动：`domain/classify.py`、`prompts/classify.v1.jinja2`；`domain/ports.py` 新增 `LLMClient`（结构化输出）与 `PromptRenderer` 两个 Protocol；`infra/llm.py`（`GatewayLLM` 基于 `adp_llm.Gateway` 实现 `LLMClient`，`prompt_registry()`）；`domain/models.py` 新增 `ContractType`；`settings.py` 新增 `prompt_versions`（`CR_PROMPT_VERSIONS`，已同步 `.env.example`）；`evals.py` 的 classify 子集接入真实模型 target；测试 `tests/unit/test_classify.py`
+- 设计要点：
+  - domain 不直接 import `adp_llm`：`adp_llm` 顶层依赖 httpx，会触发 import-linter 的"domain 不依赖外部 IO"契约，所以在 domain 定义 Protocol，由 infra 适配。
+  - 用户已指定类型时直接采用、不调模型；否则取标题 + 前 3000 字，chat-fast + JSON Schema（guided decoding）输出 `{contract_type, confidence}`；置信度 < 0.6 归 other，保留模型原判 `model_type` 供排查。输出不合 Schema 由 Gateway 回喂重试 1 次，仍失败抛 20002。
+  - Prompt 版本经 `Settings.prompt_version(name)` 读取（工程规范 §11"settings 中切换默认版本"）。
+- 验证：`make lint` ✅；`make test-fast` ✅（新增 13 个）；FakeLLM 覆盖正常识别、低置信度回退、阈值边界、用户指定跳过、非法类型、输出非法重试后 20002、重试后恢复
+- 完成标准逐条：FakeLLM 单测 ✅ · 真实模型准确率 ≥ 0.92：⏳ 云端环境没有模型端点（规程 §8），已写入待验证清单。有端点后执行 `make eval P=contract-review SUBSET=classify`
+- 新增依赖 / 配置 / 表字段：配置 `CR_PROMPT_VERSIONS`
+- 下一步：CR-11
+
+## 2026-12-12 · CR-11 确定性规则
+- 状态：完成
+- 改动：`domain/findings.py`（`Finding` / `LawRef`，与契约 Finding 字段一致，规则、清单、Agent 共用）；`domain/rules/{__init__,base,amount,dates,parties,required_fields,law_validity}.py`；测试 `tests/unit/test_rules.py`
+- 设计要点：
+  - `RuleContext(blocks, clauses, contract_type)`：每个块归属最深条款，意见的 `clause_ids` 指向款；`quote` 一律是原文逐字片段，供 CR-17 出处校验。
+  - RULE-AMOUNT（高）：大写金额支持 零壹贰…玖 / 拾佰仟 / 万 / 亿（含万亿）/ 元(圆) / 角 / 分 / 整(正)，繁体变体也认；数字金额认 `1,280,000元`、`¥12,000.00`、`12.5万元`、全角数字。同段内大写与紧邻数字金额配对（前 30 字或后 15 字，中间无其他金额），差 ≥ 1 分报高风险。签署区不查。
+  - RULE-DATE（中）：期限起止颠倒、日期不存在（如 2月30日）、签订日晚于期限届满日。认 `2025年7月1日`、`2025-07-01`、`2025/7/1`、`二〇二五年十月十五日`。
+  - RULE-PARTY（高）：首部"甲方（买方）：名称"为准，括号里的别名角色（"卖方（甲方）"）同时登记；比对签署区与正文"甲方（XX公司）"，以及不同角色同名。
+  - RULE-REQUIRED-*（中，missing）：只查通用要素：当事人、争议解决、签署区，有偿合同的价款。专项要素（验收、知识产权、保密等）留给审查清单，避免与清单意见重复。
+  - RULE-LAW-VALIDITY（中）：范围外新增。引用民法典施行时废止的 9 部法律（合同法、担保法、物权法等）即报，对应评测金标准与 UC4 的确定性部分；其他法规的效力由 Agent 经 get_law_validity 判断（CR-16）。
+- 验证：
+  - `make lint` ✅；`make test-fast`：327 passed（新增 49 个）
+  - 24 份评测样例：规则类金标准 7 条全部命中（RULE-AMOUNT 5、RULE-LAW-VALIDITY 2），多报 0 条（已固化为单测）
+- 完成标准逐条：大写金额覆盖 万 / 亿 / 角 / 分 / 整 ✅ · UC3：sales-amount-mismatch.docx 产出 source=rule、RULE-AMOUNT、high 的意见 ✅（规则层单测；端到端 UC3 待 CR-18 组装 workflow 后复验）· 每条规则 ≥ 5 个单测 ✅（金额 8 + 解析 17、日期 6、主体 7、必备要素 5、废止法律 5）
+- 新增依赖 / 配置 / 表字段：无
+- 下一步：CR-12
+
+## 2026-12-12 · CR-12 清单导入与清单驱动审查
+- 状态：完成
+- 改动：
+  - 契约：`contracts/contract-review/openapi.yaml` 为 `/api/v1/checklists` 的 POST / GET 定义 `Checklist`、`ChecklistEnvelope`、`ChecklistListEnvelope` 响应和 422 错误（原为 EmptyEnvelope 占位），先改契约再实现，`make contract-test` ✅
+  - `domain/checklists.py`（YAML 校验 `parse_checklist`、`ChecklistService` 导入 / 激活 / 列表）、`domain/ports.py` 新增 `ChecklistRepo`、`infra/repo_checklists.py`、`api/routes_checklists.py`、`api/deps.py`、`api/schemas.py`
+  - `domain/review/clauses.py`（条级候选单元）、`domain/review/checklist_runner.py`、`prompts/checklist_item.v1.jinja2`
+  - `deploy/seed/contract-review/checklists/`：purchase 补 PUR-005，新增其余 7 类清单（共 8 份、47 项，覆盖评测金标准引用的全部清单项）；`deploy/seed/contract-review/seed.py` + `contract_review/seed.py`（`make seed S=contract-review` 导入默认租户并激活，幂等）
+  - 测试：`tests/unit/{test_checklists,test_checklist_runner}.py`、`tests/integration/test_checklists_integration.py`；`test_contract_routes.py` 把两个清单接口移出"未实现"列表
+- 设计要点：
+  - YAML 校验：pydantic `extra=forbid`，必填 id / name / description / locate_hints，清单项 ID 形如 `PUR-007` 且不可重复，contract_type 限 8 类；任何问题抛 30007（422），message 列出前 5 处（含字段路径，如 `items.1.name：缺少必填字段`），错误包络 data 仍为 null，符合契约。
+  - 导入幂等：按（租户, 类型, 版本）upsert（PG `ON CONFLICT`），重写清单项；`activate=true` 时同类型其他版本自动取消激活。读取时以入库的 YAML 为准重新解析。
+  - 定位：`locate_hints` 关键词计数（每词封顶 3 次，条标题命中 +2），可选叠加本合同条款向量相似度（`Embedder` Protocol，`Gateway.embed` 满足）；取 top-3 条。workflow 组装时（CR-18）决定是否开启向量。
+  - 批量：默认每批 4 项，末批不足 3 项时与前一批合并或均分，保证每批 3 至 5 项；`Semaphore(4)` 并发；输出 `BatchVerdicts` 经 Gateway 的 JSON Schema 校验（risk / missing 必须带等级，ok / na 去掉等级），模型漏答的项单独补问一次；不存在的条款 ID 被过滤。失败只记"清单项 ID:错误码"，不记合同内容。
+- 验证：
+  - `make lint` ✅；`make contract-test` ✅；`make test-fast` ✅
+  - `make test`（本机 infra）：382 passed，覆盖率 98%；清单集成测试 2 个（导入 / 激活 / 重复导入、种子幂等）通过
+  - `make seed S=contract-review` 连续执行两次均成功，导入 8 份
+- 完成标准逐条：YAML 导入校验（缺字段报错）✅ · 批量 3 至 5 项一次调用 ✅ · 输出走 Pydantic 校验 ✅ · FakeLLM 单测覆盖 risk / ok / missing / na ✅
+- 开 PR 前自审（导入接口属于数据处理）：租户隔离（查询与 upsert 键都带 tenant_id）、角色（导入仅 legal_lead / admin）、`yaml.safe_load`、1MB 上限 ✅；补充修复：拒绝 YAML 锚点 / 别名（防止指数展开耗尽资源）、清单项上限 200（单独一个 fix commit）。
+- 【人工事项】8 份清单中除原有 5 项外均为 AI 起草的开发用版本（文件头已注明），每类 5 到 6 项，远少于 PRD 的 20 到 40 项。请法务主管提供或审定正式清单，替换后重新 `make seed`。
+- 新增依赖 / 配置 / 表字段：`CR_PROMPT_VERSIONS` 默认值加入 checklist_item；无新依赖
+- 下一步：CR-13（法规库导入）
+
+## 2026-12-12 · CR-13 法规库导入（mcp-law-search 数据部分）
+- 状态：完成（用 fixture 完成；完整法规文本待人工放入，见待验证清单）
+- 改动：`services/mcp-law-search/`：`alembic.ini`、`migrations/{env.py,script.py.mako,versions/0001_law_kb.py}`、`migrate.py`（原为空操作，改为 alembic upgrade）、`index/{splitter,tokens,importer}.py`、`seed.py`、`settings.py`（`law_version_tag`，已同步 `.env.example` 的 `MCPLAW_LAW_VERSION_TAG`）；`deploy/seed/law-kb/{seed.py,laws/_fixture_*.md,README.md}`；测试 `tests/unit/test_law_splitter.py`、`tests/integration/test_law_import_integration.py`；`test_skeleton.py` 中"迁移为空操作"的用例随行为变化改为检查迁移配置
+- 设计要点：
+  - 表结构按数据模型 §3：`law_kb.laws`、`law_kb.articles`（`tsv tsvector` + GIN，`embedding vector(1024)` + HNSW cosine）；validity 加 CHECK 约束；版本表放 law_kb；downgrade 删表、保留共用的 vector 扩展。
+  - 切分：frontmatter 元数据 + `# 法规全称`；编 / 分编 / 章 / 节组成 `chapter_path`；"第X条之一" → `article_no` "133-1"；条号重复、内容为空、缺字段都报错。
+  - tsv：jieba 搜索引擎模式分词、去标点，空格连接后 `to_tsvector('simple', …)`（技术设计 §5"jieba 预分词"）。
+  - 幂等：laws 按 law_id upsert，articles 按 (law_id, article_no) upsert；内容未变保留原向量，变化则置空重算；文件中删掉的条文同步删除。tsv 先提交，embedding 分批生成、每批提交；没有 embed 端点或调用失败（20004 等）时只记数、不中断，下次导入补生成。
+- 验证：
+  - `make lint` ✅；`make test`（本机 infra）：407 passed，覆盖率 98%（新增单测 22 个、集成测试 3 个：导入幂等与向量、embed 失败保留 tsv、downgrade / upgrade）
+  - 本机 `python -m mcp_law_search.migrate` + `make seed S=law-kb` 连续两次：法规 2 部、条文 11 条，结果一致（本机 .env 的 embed 端点是占位地址，向量未生成，按设计降级）
+- 完成标准逐条：
+  1. law_kb 迁移 ✅；`make seed S=law-kb` 幂等导入 ✅
+  2. 按条切分（含"第X条之一"）✅、生成 tsv ✅ 与 embedding ✅（FakeLLM 1024 维验证；真实 bge-m3 待端点）
+  3. 无法获取完整法规文本：云端网络不允许访问国家法律法规数据库，按 README 用 fixture 完成，待放入的文件已写入 README 与待验证清单 ✅
+- 新增依赖：jieba 0.42.1（mcp-law-search，法规 BM25 预分词，已在 01-架构总览 依赖表中；无类型标注，mypy 中与 celery 一样 ignore_missing_imports）；alembic（mcp-law-search 迁移，与 contract-review 同版本线）
+- 下一步：CR-14（混合检索）

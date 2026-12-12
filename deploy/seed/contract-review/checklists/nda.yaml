@@ -1,0 +1,39 @@
+# 保密协议审查清单（AI 起草的开发用版本，覆盖评测金标准用到的清单项，待法务主管审定后替换）
+contract_type: nda
+version: "2025.06"
+items:
+  - id: NDA-001
+    name: 保密目的与适用范围
+    description: 披露目的是否明确，接收方是否只能为该目的使用保密信息
+    locate_hints: [目的, 用途, 使用, 合作]
+    risk_rules: 未限定使用目的 → 中
+  - id: NDA-003
+    name: 保密信息定义
+    description: 保密信息范围是否清晰，是否有公知信息、独立开发等除外情形
+    locate_hints: [保密信息, 定义, 除外, 公开]
+    stance_sensitive: true
+    critical: true
+    risk_rules: 定义为"一切信息"且无除外情形 → 中
+  - id: NDA-006
+    name: 保密期限
+    description: 保密义务期限是否明确合理
+    locate_hints: [期限, 年, 永久, 终止]
+    stance_sensitive: true
+    risk_rules: 永久保密或无期限 → 中
+  - id: NDA-007
+    name: 信息返还与销毁
+    description: 协议终止或经要求时，接收方是否须返还或销毁保密信息
+    locate_hints: [返还, 销毁, 删除]
+    risk_rules: 未约定 → 低
+  - id: NDA-009
+    name: 违约责任
+    description: 违约金或损失赔偿是否与合作规模相称、双方是否对等
+    locate_hints: [违约, 违约金, 赔偿]
+    stance_sensitive: true
+    needs_law: true
+    risk_rules: 固定违约金明显过高或仅约束一方 → 中
+  - id: NDA-011
+    name: 争议解决
+    description: 管辖法院或仲裁机构是否明确
+    locate_hints: [争议, 管辖, 仲裁, 法院]
+    risk_rules: 仲裁与诉讼并存 → 高

@@ -44,8 +44,8 @@ mypy_path = [
 module = ["tests.*", "*.tests.*"]
 disallow_untyped_defs = false
 [[tool.mypy.overrides]]
-# celery 不带类型标注（无 py.typed，也没有维护中的 stubs）
-module = ["celery", "celery.*"]
+# celery、jieba 不带类型标注（无 py.typed，也没有维护中的 stubs）
+module = ["celery", "celery.*", "jieba", "jieba.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

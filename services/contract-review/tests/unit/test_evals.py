@@ -55,16 +55,30 @@ def test_degraded_ratio_lower_is_better() -> None:
     assert evals.DEGRADED_RATIO.higher_is_better is False
 
 
-def test_classify_target_wrapper() -> None:
-    target = evals.make_classify_target(lambda case: "purchase")
-    assert target({"contract_type": "purchase"})["correct"] is True
-    assert target({"contract_type": "lease"})["correct"] is False
+async def test_classify_target_wrapper() -> None:
+    async def fixed(case: dict[str, Any]) -> str:
+        return "purchase"
+
+    target = evals.make_classify_target(fixed)
+    assert (await target({"contract_type": "purchase"}))["correct"] is True
+    assert (await target({"contract_type": "lease"}))["correct"] is False
+
+
+def test_classify_subset_uses_model_target() -> None:
+    subsets = {s.name: s for s in evals.subsets()}
+    assert subsets["classify"].target is evals.model_classify_target
+
+
+def test_structured_case_blocks() -> None:
+    result = evals.structured_case({"case_id": "nda-001", "file": "files/nda-001.docx"})
+    assert result.blocks[0].type == "title"
+    assert result.segmentation.quality == "ok"
 
 
 def test_unwired_targets_raise() -> None:
     subsets = {s.name: s for s in evals.subsets()}
     with pytest.raises(NotImplementedError):
-        subsets["classify"].target({"case_id": "x"})
+        subsets["findings"].target({"case_id": "x"})
 
 
 GOLD = [
