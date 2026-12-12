@@ -186,11 +186,11 @@
     1. law_kb 迁移；`make seed S=law-kb` 幂等导入
     2. 按条切分（处理"第X条之一"）、生成 tsv 与 embedding
     3. 无法获取完整法规文本时，按 README 用 fixture 完成，并在 PROGRESS 待人工清单中写明需要放入的文件
-- [ ] **CR-14 混合检索**
+- [x] **CR-14 混合检索**
   - 依赖：CR-13
   - 文件范围：`services/mcp-law-search/src/mcp_law_search/index/hybrid.py` 及测试
   - 完成标准：BM25 + 向量 RRF + rerank；law_search 评测 Recall@5 ≥ 0.85
-- [ ] **CR-15 MCP Server 封装**
+- [x] **CR-15 MCP Server 封装**
   - 依赖：CR-14
   - 文件范围：`services/mcp-law-search/src/mcp_law_search/{server.py,tools.py,main.py}`
   - 参考：`contracts/mcp-law-search/mcp-law-search.tools.json`、docs/design/技术设计.md §5

@@ -49,14 +49,14 @@ class ImportStats:
 _UPSERT_LAW = text(
     """
     INSERT INTO law_kb.laws (law_id, name, level, issuer, promulgated_date, effective_date,
-                             validity, source_url, version_tag)
+                             validity, source_url, replaced_by, version_tag)
     VALUES (:law_id, :name, :level, :issuer, :promulgated_date, :effective_date,
-            :validity, :source_url, :version_tag)
+            :validity, :source_url, :replaced_by, :version_tag)
     ON CONFLICT (law_id) DO UPDATE SET
       name = EXCLUDED.name, level = EXCLUDED.level, issuer = EXCLUDED.issuer,
       promulgated_date = EXCLUDED.promulgated_date, effective_date = EXCLUDED.effective_date,
       validity = EXCLUDED.validity, source_url = EXCLUDED.source_url,
-      version_tag = EXCLUDED.version_tag
+      replaced_by = EXCLUDED.replaced_by, version_tag = EXCLUDED.version_tag
     """
 )
 _UPSERT_ARTICLE = text(

@@ -11,8 +11,10 @@
   - 待验证：classify 真实模型准确率 ≥ 0.92（CR-10）。配置 `ADP_LLM_ENDPOINTS` 的 chat-fast 后执行 `make eval P=contract-review SUBSET=classify`，结果写本文件
   - 需要你提供：完整法规文本（CR-13）。按 `deploy/seed/law-kb/README.md` 整理为 `laws/<law_id>.md` 后执行 `make seed S=law-kb`；配置 embed（bge-m3）端点后重跑一次生成向量
   - 需要你审定：8 份审查清单（CR-12，`deploy/seed/contract-review/checklists/`）为 AI 起草的开发用版本，每类 5 到 6 项，请法务主管提供或审定正式清单后重新 `make seed S=contract-review`
+  - 待验证：法规检索在完整法规库上的 law_search 评测（CR-14）。放入完整法规、配置 embed / rerank 端点并重新导入后执行 `make eval P=contract-review SUBSET=law_search`（需 `CR_MCP_LAW_URL` 指向 mcp-law-search），按真实语料补充难例
+  - 待人工验收：UC9 MCP 复用（CR-15）。`make up PROFILE=app` 后用 MCP Inspector（`npx @modelcontextprotocol/inspector`）以 Streamable HTTP 连接 `http://<主机>:8201/mcp`，Header `Authorization: Bearer <MCPLAW_TOKENS 中的一个>`，调 `search_law`（query="违约金过高"），应返回《民法典》第585条
   - 人工事项（并行，不阻塞）：审核 `evals/contract-review/findings.jsonl` 的 67 条 AI 起草金标准，审核通过的记录把 `reviewed` 改为 `true`（生成器重新生成时会保留）
-- 评测最新结果：segmentation.f1 = 1.000（24 份，2026-12-12，≥ 0.95 ✅）；classify 待模型端点；findings 待 CR-18 / CR-19 接入
+- 评测最新结果：segmentation.f1 = 1.000（24 份，2026-12-12，≥ 0.95 ✅）；law_search recall@5 = 0.975、mrr@10 = 0.828（40 条，开发语料，2026-12-12 ✅）；classify 待模型端点；findings 待 CR-18 / CR-19 接入
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 8 类均为 2025.06（purchase 原 5 项 + AI 起草）
 
 ## 人工决定（只由人填写；AI 遇到【需人工确认】先查这里）
@@ -556,3 +558,35 @@
   3. 无法获取完整法规文本：云端网络不允许访问国家法律法规数据库，按 README 用 fixture 完成，待放入的文件已写入 README 与待验证清单 ✅
 - 新增依赖：jieba 0.42.1（mcp-law-search，法规 BM25 预分词，已在 01-架构总览 依赖表中；无类型标注，mypy 中与 celery 一样 ignore_missing_imports）；alembic（mcp-law-search 迁移，与 contract-review 同版本线）
 - 下一步：CR-14（混合检索）
+
+## 2026-12-12 · PR 10（M3 第一批）合并后 main CI
+- main CI run 48938511354（head 28b8c88）两个 job 均通过：lint / test-fast / contract-test ✅，make test（infra）✅
+
+## 2026-12-12 · CR-14 混合检索
+- 状态：完成（评测用开发语料达标；完整法规库上的 Recall@5 待重跑，见待验证清单）
+- 改动：`services/mcp-law-search/src/mcp_law_search/index/hybrid.py`（`HybridSearcher`、`rrf`、`to_tsquery`）；`evals/contract-review/law_search.jsonl` 由 5 条扩充到 40 条；`contract_review/evals.py` 注册 law_search 子集（经 MCP 调 `search_law`，指标 recall@5 / mrr@10）；测试 `tests/unit/test_hybrid.py`、`tests/integration/test_hybrid_integration.py`、`contract-review/tests/unit/test_evals.py`（子集列表加 law_search，新增 target / 指标用例）
+- 设计要点：
+  - BM25：jieba 分词 OR 连接 → `to_tsquery('simple')`，`ts_rank_cd` 排序；SQL 全为字面量，查询只经绑定参数。
+  - 向量：pgvector 余弦距离；两路各取 50 候选，RRF（k=60）融合，前 20 条 rerank 后截取 top_k。
+  - 降级：embed / rerank 未配置或调用失败（AppError）时跳过该路，检索不报错。
+  - 过滤：默认只返回现行有效；`include_invalid`、`levels` 过滤在 SQL 内完成。
+- 验证：
+  - `make lint` ✅；`make test-fast` ✅；mcp-law-search 全部测试（含集成）43 passed
+  - 评测：本机起 mcp-law-search（只有 BM25，embed 端点为占位地址），`make eval P=contract-review SUBSET=law_search`：recall@5 = 0.975、mrr@10 = 0.828（40 条，≥ 0.85 / 0.70 ✅）
+- 完成标准逐条：BM25 + 向量 RRF + rerank ✅（向量与 rerank 用 FakeLLM 在集成测试中走通）· law_search Recall@5 ≥ 0.85 ✅（开发语料只有 11 条，偏乐观；放入完整法规并配置 bge-m3 / reranker 后须重跑，已写入待验证清单）
+- 坑：本机 `make up PROFILE=infra` 还会留着旧的 mcp-law-search 容器占用 8201，手动起新代码要换端口（评测时用 8211）。
+- 新增依赖 / 配置：无（评测复用 `CR_MCP_LAW_URL` / `CR_MCP_LAW_TOKEN`）
+- 下一步：CR-15
+
+## 2026-12-12 · CR-15 MCP Server 封装
+- 状态：完成
+- 改动：`services/mcp-law-search/src/mcp_law_search/{service.py,tools.py,main.py}`；迁移 `0002_laws_replaced_by.py`（`law_kb.laws.replaced_by`，可 downgrade），切分器与导入器读写 `replaced_by`，fixture《合同法》补 `replaced_by`，`deploy/seed/law-kb/README.md` 与 `docs/design/数据模型.md` 同步；`docs/design/技术设计.md` 目录树与 §5 按实现更新（没有单独的 server.py，Server 在 `main.create_mcp` 中创建）
+- 设计要点：
+  - `create_mcp()` 改回 strict=True（工具签名与契约不一致时启动失败）；无参数调用时按 Settings 组装服务，供 `make contract-test` 使用。
+  - 4 个工具：`search_law`（query 2～500 字、top_k 1～`MCPLAW_TOP_K_MAX`、levels 限 4 种）、`get_article`（article_no 形如 `585` / `133-1`，找不到返回 `found=false`）、`check_validity`（最多 50 条，法规名归一化后匹配，未收录返回"未收录"，已废止带 `replaced_by`）、`list_sources`。参数错误抛 10001，经 kit 转成 MCP 错误。
+  - Bearer 鉴权与审计日志由 `adp_mcp_kit` 中间件提供（SK-10 已测），本任务的测试覆盖错误 token 被拒。
+- 测试：`test_skeleton.py` 中"占位工具返回 10010"的用例随占位工具一起删除，由 `tests/unit/test_law_tools.py`（经 McpClient + ASGITransport 调 4 个工具、strict 启动、错误 token、参数校验）和 `tests/integration/test_law_tools_integration.py`（真实 PG：检索、取条文、效力核验、列表）替代，不是放宽测试。
+- 验证：`make lint` ✅；`make contract-test` ✅；`make test-fast` ✅；mcp-law-search 全部测试 43 passed；本机 `python -m mcp_law_search.migrate` 升级到 0002、`make seed S=law-kb` 连续两次成功
+- 完成标准逐条：strict=True ✅ · 4 个工具与 Schema 一致 ✅ · Bearer 鉴权 ✅ · 审计日志 ✅ · UC9 的 MCP Inspector 步骤写入待人工验收清单 ✅
+- 新增依赖 / 配置 / 表字段：`law_kb.laws.replaced_by`（迁移 0002）；无新依赖
+- 下一步：CR-16（单点审查 Agent）

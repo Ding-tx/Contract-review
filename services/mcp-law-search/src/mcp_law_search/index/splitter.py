@@ -66,6 +66,7 @@ class Law:
     promulgated_date: date | None = None
     effective_date: date | None = None
     source_url: str | None = None
+    replaced_by: str | None = None
 
 
 @dataclass(frozen=True)
@@ -123,6 +124,7 @@ def parse_law(text: str) -> tuple[Law, list[Article]]:
         promulgated_date=_date(meta.get("promulgated_date")),
         effective_date=_date(meta.get("effective_date")),
         source_url=str(meta["source_url"]) if meta.get("source_url") else None,
+        replaced_by=str(meta["replaced_by"]) if meta.get("replaced_by") else None,
     )
     articles: list[Article] = []
     path: list[tuple[int, str]] = []
