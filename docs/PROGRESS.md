@@ -1,16 +1,19 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 1 / M2（解析与结构化）CR-06～CR-09 已完成，待 PR 合并；M1 已合并（PR 8），main CI 全绿
-- 下一个任务：CR-10（合同类型识别，M3 起点）
+- 当前阶段 / 里程碑：阶段 1 / M3（审查 workflow）进行中：CR-10～CR-13 已完成，待 PR 合并；M2 已合并（PR 9）
+- 下一个任务：CR-14（混合检索）
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
   - 待验证：仓库 Dockerfile 原样构建（云端沙箱拉不到 ghcr.io 的 uv 镜像、访问不了 deb.debian.org，只用临时 Dockerfile 验证过，见 CR-01；main CI 不构建应用镜像）。请在你的机器执行 `make up PROFILE=app` 确认
   - 需要你手动改：已有 `.env` 的机器把 `ADP_SERVICE_NAME=` 这一行的行尾注释删掉（见 CR-01"坑"）
   - 待验证：MinerU real 模式（CR-06）。有 MinerU 服务时核对 `/file_parse` 请求与响应字段，样例存 `services/contract-review/tests/fixtures/mineru/`，记录版本号
+  - 待验证：classify 真实模型准确率 ≥ 0.92（CR-10）。配置 `ADP_LLM_ENDPOINTS` 的 chat-fast 后执行 `make eval P=contract-review SUBSET=classify`，结果写本文件
+  - 需要你提供：完整法规文本（CR-13）。按 `deploy/seed/law-kb/README.md` 整理为 `laws/<law_id>.md` 后执行 `make seed S=law-kb`；配置 embed（bge-m3）端点后重跑一次生成向量
+  - 需要你审定：8 份审查清单（CR-12，`deploy/seed/contract-review/checklists/`）为 AI 起草的开发用版本，每类 5 到 6 项，请法务主管提供或审定正式清单后重新 `make seed S=contract-review`
   - 人工事项（并行，不阻塞）：审核 `evals/contract-review/findings.jsonl` 的 67 条 AI 起草金标准，审核通过的记录把 `reviewed` 改为 `true`（生成器重新生成时会保留）
-- 评测最新结果：segmentation.f1 = 1.000（24 份，2026-12-12，≥ 0.95 ✅）；classify / findings 待 CR-10 / CR-14 接入后首次运行
-- 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 purchase=2025.06
+- 评测最新结果：segmentation.f1 = 1.000（24 份，2026-12-12，≥ 0.95 ✅）；classify 待模型端点；findings 待 CR-18 / CR-19 接入
+- 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 8 类均为 2025.06（purchase 原 5 项 + AI 起草）
 
 ## 人工决定（只由人填写；AI 遇到【需人工确认】先查这里）
 | 日期 | 任务 / 问题 | 决定 |
@@ -482,7 +485,7 @@
 - 下一步：开 M2 PR；之后 CR-10
 
 ## 2026-12-12 · PR 9（M2）合并
-- PR 9 合并为 main 2843df6；PR 上 lint / test-fast / contract-test ✅。main 推送后的 CI 结果见后续记录。
+- PR 9 合并为 main 2843df6；PR 上 lint / test-fast / contract-test ✅；main 推送后 run 48936048472：lint / test-fast / contract-test ✅、make test（infra）✅。
 
 ## 2026-12-12 · CR-10 合同类型识别
 - 状态：完成（真实模型评测待验，见待验证清单）
