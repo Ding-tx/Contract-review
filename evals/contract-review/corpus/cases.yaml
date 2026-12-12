@@ -1,0 +1,94 @@
+# 评测样例清单（全部虚构）。字段：
+#   type：合同类型（templates.yaml 的键）；format：docx | pdf | scan（扫描件 pdf）
+#   numbering：编号体系（见 scripts/make_eval_contracts.py NUMBERING）
+#   stance：我方立场；risks：{条 key: 变体名}；params：覆盖默认占位值
+defaults:
+  a: 华衡精密制造有限公司
+  b: 远拓智能设备有限公司
+  c: 鼎泰融资担保有限公司
+  contract_no: HT-2025-0001
+  goods: 数控加工中心
+  qty: 4
+  unit_price: 320000
+  amount_num: 1280000
+  amount_delta: 5000
+  deliver_date: 2025年9月30日
+  place: 江州市高新区科创路88号
+  city: 江州
+  project: 智慧仓储系统
+  start_date: 2025年7月1日
+  end_date: 2026年6月30日
+  area: 860
+  rent: 68000
+  deposit: 136000
+  sign_date: 2025年6月18日
+cases:
+  - {case_id: purchase-001, type: purchase, format: docx, numbering: article_cn, stance: party_a,
+     risks: {payment: full_prepay, breach: unequal, acceptance: missing, dispute: seller_court, price: amount_mismatch, ip: missing}}
+  - {case_id: purchase-002, type: purchase, format: docx, numbering: arabic_dot, stance: party_a,
+     risks: {subject: spec_missing, breach: unequal, dispute: both, ip: missing, misc: old_law},
+     params: {a: 青岚食品股份有限公司, b: 恒拓包装机械有限公司, goods: 自动包装线, qty: 2, unit_price: 455000, amount_num: 910000, contract_no: CG-2025-117}}
+  - {case_id: purchase-003, type: purchase, format: docx, numbering: chapter_article, stance: party_a,
+     risks: {payment: full_prepay, acceptance: missing, misc: old_law, price: amount_mismatch, subject: spec_missing},
+     params: {a: 东屿物流集团有限公司, b: 安驰叉车销售有限公司, goods: 电动叉车, qty: 10, unit_price: 86000, amount_num: 860000, amount_delta: 60000}}
+  - {case_id: sales-001, type: sales, format: docx, numbering: cn_dun, stance: party_a,
+     risks: {price: long_credit, ownership: missing, quality: unlimited, breach: cap_low}}
+  - {case_id: sales-amount-mismatch, type: sales, format: docx, numbering: article_cn, stance: party_a,
+     risks: {price: amount_mismatch, ownership: missing, breach: cap_low},
+     params: {goods: 智能电表, qty: 500, amount_num: 2365000, amount_delta: 300000}}
+  - {case_id: sales-003, type: sales, format: pdf, numbering: article_arabic, stance: party_a,
+     risks: {price: long_credit, quality: unlimited, ownership: missing},
+     params: {a: 澄江电子科技有限公司, b: 北辰零售连锁有限公司, goods: 收银终端, qty: 300, amount_num: 1497000}}
+  - {case_id: tech_service-001, type: tech_service, format: docx, numbering: article_cn_paren, stance: party_a,
+     risks: {acceptance: deemed, ip: vendor_owned, confidential: missing, liability: cap},
+     params: {a: 华衡精密制造有限公司, b: 云栈信息技术有限公司, amount_num: 560000}}
+  - {case_id: tech_service-002, type: tech_service, format: docx, numbering: arabic_dot, stance: party_a,
+     risks: {ip: vendor_owned, liability: cap, acceptance: deemed},
+     params: {project: 设备预测性维护平台, b: 智衡数据服务有限公司, amount_num: 780000}}
+  - {case_id: tech_service-003, type: tech_service, format: pdf, numbering: cn_dun, stance: party_a,
+     risks: {confidential: missing, ip: vendor_owned, acceptance: deemed},
+     params: {project: 客服系统升级, amount_num: 245000}}
+  - {case_id: lease-001, type: lease, format: docx, numbering: article_cn, stance: party_b,
+     risks: {repair: all_tenant, decoration: missing, termination: landlord_free},
+     params: {a: 江州市安居置业有限公司, b: 华衡精密制造有限公司}}
+  - {case_id: lease-002, type: lease, format: docx, numbering: article_arabic, stance: party_b,
+     risks: {termination: landlord_free, repair: all_tenant, decoration: missing},
+     params: {area: 1250, rent: 96000, deposit: 192000, place: 江州市滨江大道16号5层}}
+  - {case_id: lease-scan-003, type: lease, format: scan, numbering: chapter_article, stance: party_b,
+     risks: {termination: landlord_free, decoration: missing},
+     params: {area: 420, rent: 32000, deposit: 64000, place: 临川市望湖路9号2栋}}
+  - {case_id: labor_outsourcing-001, type: labor_outsourcing, format: docx, numbering: arabic_dot, stance: party_a,
+     risks: {personnel: managed_by_client, safety: missing},
+     params: {project: 仓储装卸, b: 众力人力服务有限公司, amount_num: 1820000}}
+  - {case_id: labor_outsourcing-002, type: labor_outsourcing, format: scan, numbering: article_cn, stance: party_a,
+     risks: {personnel: managed_by_client, safety: missing},
+     params: {project: 园区保洁, b: 洁美物业服务有限公司, amount_num: 396000}}
+  - {case_id: labor_outsourcing-003, type: labor_outsourcing, format: docx, numbering: cn_dun, stance: party_a,
+     risks: {safety: missing},
+     params: {project: 产线辅助作业, amount_num: 1150000}}
+  - {case_id: nda-001, type: nda, format: docx, numbering: article_cn, stance: party_b,
+     risks: {definition: too_broad, term: perpetual, remedy: huge_penalty}}
+  - {case_id: nda-002, type: nda, format: docx, numbering: arabic_dot, stance: party_b,
+     risks: {definition: too_broad, term: perpetual, remedy: huge_penalty},
+     params: {project: 新能源电池联合研发}}
+  - {case_id: nda-004, type: nda, format: docx, numbering: article_cn_paren, stance: party_b,
+     risks: {definition: too_broad, remedy: huge_penalty},
+     params: {project: 海外渠道合作, a: 星汉贸易有限公司}}
+  - {case_id: loan_guarantee-001, type: loan_guarantee, format: docx, numbering: article_cn, stance: neutral,
+     risks: {amount: amount_mismatch, interest: usury, guarantee: no_period},
+     params: {a: 林某某, amount_num: 3000000, amount_delta: 200000}}
+  - {case_id: loan_guarantee-002, type: loan_guarantee, format: docx, numbering: cn_dun, stance: neutral,
+     risks: {interest: usury, guarantee: no_period, amount: amount_mismatch},
+     params: {a: 江州市聚源投资有限公司, amount_num: 5200000, amount_delta: 20000}}
+  - {case_id: loan_guarantee-003, type: loan_guarantee, format: pdf, numbering: article_arabic, stance: neutral,
+     risks: {interest: usury, guarantee: no_period},
+     params: {amount_num: 800000}}
+  - {case_id: other-001, type: other, format: docx, numbering: article_cn, stance: party_a,
+     risks: {safety: missing},
+     params: {project: 夏季音乐节, amount_num: 150000}}
+  - {case_id: other-002, type: other, format: docx, numbering: arabic_dot, stance: party_a,
+     risks: {safety: missing},
+     params: {project: 新品发布会, amount_num: 88000}}
+  - {case_id: other-003, type: other, format: pdf, numbering: chapter_article, stance: party_a,
+     risks: {},
+     params: {project: 青少年科普展, amount_num: 120000}}

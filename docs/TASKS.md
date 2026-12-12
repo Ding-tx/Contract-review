@@ -137,7 +137,7 @@
   - 完成标准：创建任务 → worker 执行一个只有空节点的图 → 状态流转到 succeeded；状态查询接口返回 progress
 
 ### M2 解析与结构化（验收：segmentation F1 ≥ 0.95）
-- [ ] **CR-06 MinerU 客户端与 mock**
+- [x] **CR-06 MinerU 客户端与 mock**
   - 依赖：CR-05
   - 文件范围：`SVC/src/contract_review/infra/mineru_client.py`、`SVC/src/contract_review/infra/fake_parser.py`
   - 文件范围补充：`scripts/make_fake_parsed.py`
@@ -147,15 +147,15 @@
     2. real 模式按技术设计 §9 调用；没有 MinerU 服务时 real 模式只写单测（用 httpx MockTransport），集成验证写入待验证清单
     3. 超时与错误转 30002
     4. `make_fake_parsed.py` 能从 docx 生成 content_list 格式的 parsed.json
-- [ ] **CR-07 normalize 与 docx 段落对齐**
+- [x] **CR-07 normalize 与 docx 段落对齐**
   - 依赖：CR-06
   - 文件范围：`SVC/src/contract_review/domain/parsing/normalize.py`、`SVC/src/contract_review/domain/parsing/locator.py` 及测试
   - 完成标准：对 3 份样例 docx，Block 对齐到 paragraph_idx 的成功率 ≥ 95%；页眉页脚被去除
-- [ ] **CR-08 条款树切分**
+- [x] **CR-08 条款树切分**
   - 依赖：CR-07
   - 文件范围：`SVC/src/contract_review/domain/parsing/segmenter.py` 及测试
   - 完成标准：覆盖 6 种编号体系的单测；跳号和混用时降级并设置 segment_quality；segmentation 评测 F1 ≥ 0.95
-- [ ] **CR-09 评测接入 segmentation 与 classify**
+- [x] **CR-09 评测接入 segmentation 与 classify**
   - 依赖：CR-08
   - 文件范围：`SVC/src/contract_review/evals.py`、`evals/contract-review/`
   - 参考：docs/design/评测与验收.md、`evals/contract-review/files/README.md`

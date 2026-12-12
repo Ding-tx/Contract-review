@@ -113,3 +113,15 @@ class UnitOfWork(Protocol):
     async def rollback(self) -> None:
         """回滚。"""
         ...
+
+
+ContentList = list[dict[str, Any]]
+"""MinerU content_list：每项至少有 type、page_idx，文本类有 text，表格有 table_body。"""
+
+
+class Parser(Protocol):
+    """文档解析（MinerU 或 mock），返回 content_list；失败抛 AppError(30002)。"""
+
+    async def parse(self, data: bytes, file_type: str, filename: str) -> ContentList:
+        """解析一个文件。"""
+        ...

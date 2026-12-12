@@ -1,3 +1,24 @@
-{"case_id":"purchase-001","file":"files/purchase-001.docx","contract_type":"purchase"}
-{"case_id":"nda-004","file":"files/nda-004.docx","contract_type":"nda"}
-{"case_id":"lease-scan-003","file":"files/lease-scan-003.pdf","contract_type":"lease"}
+{"case_id": "purchase-001", "file": "files/purchase-001.docx", "contract_type": "purchase", "tags": ["purchase", "docx"]}
+{"case_id": "purchase-002", "file": "files/purchase-002.docx", "contract_type": "purchase", "tags": ["purchase", "docx"]}
+{"case_id": "purchase-003", "file": "files/purchase-003.docx", "contract_type": "purchase", "tags": ["purchase", "docx"]}
+{"case_id": "sales-001", "file": "files/sales-001.docx", "contract_type": "sales", "tags": ["sales", "docx"]}
+{"case_id": "sales-amount-mismatch", "file": "files/sales-amount-mismatch.docx", "contract_type": "sales", "tags": ["sales", "docx"]}
+{"case_id": "sales-003", "file": "files/sales-003.pdf", "contract_type": "sales", "tags": ["sales", "pdf"]}
+{"case_id": "tech_service-001", "file": "files/tech_service-001.docx", "contract_type": "tech_service", "tags": ["tech_service", "docx"]}
+{"case_id": "tech_service-002", "file": "files/tech_service-002.docx", "contract_type": "tech_service", "tags": ["tech_service", "docx"]}
+{"case_id": "tech_service-003", "file": "files/tech_service-003.pdf", "contract_type": "tech_service", "tags": ["tech_service", "pdf"]}
+{"case_id": "lease-001", "file": "files/lease-001.docx", "contract_type": "lease", "tags": ["lease", "docx"]}
+{"case_id": "lease-002", "file": "files/lease-002.docx", "contract_type": "lease", "tags": ["lease", "docx"]}
+{"case_id": "lease-scan-003", "file": "files/lease-scan-003.pdf", "contract_type": "lease", "tags": ["lease", "pdf", "scanned"]}
+{"case_id": "labor_outsourcing-001", "file": "files/labor_outsourcing-001.docx", "contract_type": "labor_outsourcing", "tags": ["labor_outsourcing", "docx"]}
+{"case_id": "labor_outsourcing-002", "file": "files/labor_outsourcing-002.pdf", "contract_type": "labor_outsourcing", "tags": ["labor_outsourcing", "pdf", "scanned"]}
+{"case_id": "labor_outsourcing-003", "file": "files/labor_outsourcing-003.docx", "contract_type": "labor_outsourcing", "tags": ["labor_outsourcing", "docx"]}
+{"case_id": "nda-001", "file": "files/nda-001.docx", "contract_type": "nda", "tags": ["nda", "docx"]}
+{"case_id": "nda-002", "file": "files/nda-002.docx", "contract_type": "nda", "tags": ["nda", "docx"]}
+{"case_id": "nda-004", "file": "files/nda-004.docx", "contract_type": "nda", "tags": ["nda", "docx"]}
+{"case_id": "loan_guarantee-001", "file": "files/loan_guarantee-001.docx", "contract_type": "loan_guarantee", "tags": ["loan_guarantee", "docx"]}
+{"case_id": "loan_guarantee-002", "file": "files/loan_guarantee-002.docx", "contract_type": "loan_guarantee", "tags": ["loan_guarantee", "docx"]}
+{"case_id": "loan_guarantee-003", "file": "files/loan_guarantee-003.pdf", "contract_type": "loan_guarantee", "tags": ["loan_guarantee", "pdf"]}
+{"case_id": "other-001", "file": "files/other-001.docx", "contract_type": "other", "tags": ["other", "docx"]}
+{"case_id": "other-002", "file": "files/other-002.docx", "contract_type": "other", "tags": ["other", "docx"]}
+{"case_id": "other-003", "file": "files/other-003.pdf", "contract_type": "other", "tags": ["other", "pdf"]}

@@ -111,3 +111,32 @@ def docx_bytes() -> Callable[..., bytes]:
 def pdf_bytes() -> Callable[..., bytes]:
     """构造最小 pdf。"""
     return _pdf_bytes
+
+
+def _docx_document(
+    paragraphs: list[str], header: str = "", footer: str = "", page_break_before: int = -1
+) -> bytes:
+    import io
+
+    from docx import Document
+    from docx.enum.text import WD_BREAK
+
+    doc = Document()
+    for i, text in enumerate(paragraphs):
+        p = doc.add_paragraph()
+        if i == page_break_before:
+            p.add_run().add_break(WD_BREAK.PAGE)
+        p.add_run(text)
+    if header:
+        doc.sections[0].header.paragraphs[0].text = header
+    if footer:
+        doc.sections[0].footer.paragraphs[0].text = footer
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+@pytest.fixture
+def real_docx() -> Callable[..., bytes]:
+    """用 python-docx 生成真实 docx：``real_docx(["第一条 ...", ...], header=..., footer=...)``。"""
+    return _docx_document

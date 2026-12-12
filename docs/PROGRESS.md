@@ -1,13 +1,15 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 1 / M1（服务骨架与上传）已完成：CR-01～CR-05 完成，M1 验收通过（上传合同 → MinIO 约定路径有文件 → 任务 pending → worker 执行空节点图 → succeeded）。开发分支 `claude/project-thread-e7iizg`，PR 待 review / 合并
-- 下一个任务：CR-06（M2 解析与结构化）
+- 当前阶段 / 里程碑：阶段 1 / M2（解析与结构化）CR-06～CR-09 已完成，待 PR 合并；M1 已合并（PR 8），main CI 全绿
+- 下一个任务：CR-10（合同类型识别，M3 起点）
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
-  - 待验证：仓库 Dockerfile 原样构建（云端沙箱拉不到 ghcr.io 的 uv 镜像、也访问不了 deb.debian.org，本地只用临时 Dockerfile 验证过，见 CR-01）。合并后由 main 上 CI 或你的机器执行 `make up PROFILE=app` 确认
-  - 需要你手动改：已有 `.env` 的机器把 `ADP_SERVICE_NAME=` 这一行的行尾注释删掉（见 CR-01"坑"），否则日志里的服务名会变成注释文字
-- 评测最新结果：未建立
+  - 待验证：仓库 Dockerfile 原样构建（云端沙箱拉不到 ghcr.io 的 uv 镜像、访问不了 deb.debian.org，只用临时 Dockerfile 验证过，见 CR-01；main CI 不构建应用镜像）。请在你的机器执行 `make up PROFILE=app` 确认
+  - 需要你手动改：已有 `.env` 的机器把 `ADP_SERVICE_NAME=` 这一行的行尾注释删掉（见 CR-01"坑"）
+  - 待验证：MinerU real 模式（CR-06）。有 MinerU 服务时核对 `/file_parse` 请求与响应字段，样例存 `services/contract-review/tests/fixtures/mineru/`，记录版本号
+  - 人工事项（并行，不阻塞）：审核 `evals/contract-review/findings.jsonl` 的 67 条 AI 起草金标准，审核通过的记录把 `reviewed` 改为 `true`（生成器重新生成时会保留）
+- 评测最新结果：segmentation.f1 = 1.000（24 份，2026-12-12，≥ 0.95 ✅）；classify / findings 待 CR-10 / CR-14 接入后首次运行
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 purchase=2025.06
 
 ## 人工决定（只由人填写；AI 遇到【需人工确认】先查这里）
@@ -406,3 +408,75 @@
 - M1 验收：能上传合同并在 MinIO 看到文件 ✅，任务进入 pending ✅（并由 worker 跑完）
 - 新增依赖 / 配置 / 表字段：contract-review 新增 `langgraph>=1.2,<1.3`（规范指定 workflow 框架，锁定 1.2.25）；无新配置与表字段
 - 下一步：CR-06
+
+## 2026-12-12 · PR 8（M1）合并后 main CI
+- PR 8 于 2026-12-11 合并（合并提交 6d5c457）。PR 上 CI（提交 8d8efaf）`lint / test-fast / contract-test` ✅；合并后 main 上 CI run 48741293345：`lint / test-fast / contract-test` ✅、`make test（infra）` ✅。
+- 仍待验证：main CI 只起 infra 镜像、不构建应用镜像，仓库 Dockerfile 原样构建仍待你的机器执行 `make up PROFILE=app` 确认（见"当前状态"）。
+
+## 2026-12-12 · CR-06 MinerU 客户端与 mock
+- 状态：完成（real 模式集成待验）
+- 改动：`infra/{mineru_client.py,fake_parser.py,docx_content.py}`、`domain/ports.py`（`Parser` Protocol、`ContentList`）、`scripts/make_fake_parsed.py`；测试 `tests/unit/test_parsers.py`、`tests/conftest.py`（`real_docx` fixture）
+- 设计要点：
+  - `MineruClient.parse`：`POST {CR_MINERU_URL}/file_parse`，multipart 字段 `files`，表单 `lang_list=ch`、`return_content_list=true`（可选 `backend`）；从 `results.<文件名>.content_list` 取结果，字符串或列表都接受，也接受直接返回列表。超时、连接失败、HTTP 错误、响应结构不符都转 30002（422），日志只记状态码 / 异常类型。
+  - `FakeParser`：按文件 sha256 匹配 `evals/contract-review/files/` 中的样例，返回 `<case_id>.parsed.json`；匹配不到时 docx 现场用 python-docx 生成 content_list（compose 镜像里没有评测目录，mock 模式下上传任意 docx 也能跑），pdf 报 30002。`load_case(case_id)` 供评测直接读取。
+  - `docx_to_content_list`：按正文顺序输出 text（标题样式带 `text_level`）、table（`table_body` 为 HTML），并按页加 header / footer / page_number 项，模拟 MinerU 输出中需要 normalize 去除的内容；页码按显式分页符估算，无分页符时每 30 段一页。`read_paragraphs` 返回 python-docx 段落序列（含空段落，保证下标与 `document.paragraphs` 一致），供 CR-07 对齐。
+  - `make_parser(mode, ...)` 按 `CR_MINERU_MODE` 选择实现；接入 workflow 的 parse 节点在 CR-18 组装。
+- 验证：
+  - `make lint` ✅；`make test-fast`：201 passed（新增 14 个）
+  - MockTransport 覆盖：正常（content_list 为 JSON 字符串）、5 类错误（超时、500、结构不符、非 JSON、连接失败）均为 30002
+- 完成标准逐条：1 ✅（`test_fake_parser_returns_fixture_by_content_hash`）2 ✅（单测）/ 集成待验 3 ✅ 4 ✅（`test_make_fake_parsed_script`）
+- 待验证：没有 MinerU 服务。接入时按技术设计 §9 打开部署版本的 `/docs` 核对字段，把真实请求 / 响应样例存到 `services/contract-review/tests/fixtures/mineru/` 并记录版本号（已写入"当前状态"待验证清单）。官方输出格式说明：https://opendatalab.github.io/MinerU/reference/output_files
+- 新增依赖 / 配置 / 表字段：contract-review 新增 `python-docx`（技术设计 §2.1 指定，读 docx 段落 / 生成批注）、`rapidfuzz`（技术设计 §2.1 指定，CR-07 段落对齐用）；无新配置
+- 下一步：CR-07
+
+## 2026-12-12 · CR-07 normalize 与 docx 段落对齐
+- 状态：完成
+- 改动：`domain/parsing/{models.py,normalize.py,locator.py}`；测试 `tests/unit/{test_normalize_locator.py,test_sample_alignment.py}`；范围外（提前做 CR-09 的样例生成，因为本任务完成标准需要 3 份样例 docx）：`scripts/make_eval_contracts.py`、`evals/contract-review/corpus/{templates.yaml,cases.yaml}`、`evals/contract-review/files/`（24 份虚构合同及 parsed.json）、重写 `segmentation.jsonl` / `classify.jsonl` / `findings.jsonl`（数据集标注细节见 CR-09）
+- 设计要点：
+  - `Block` / `SourceRef` / `ClauseNode` 按技术设计 §2.1、§2.2 定义（pydantic）。
+  - `normalize(content_list)`（pdf 主路径）：丢弃 header / footer / page_number / image 等类型；再识别未标注的页眉页脚：只看每页最前、最后 2 个文本项，在 ≥ 2 页且 ≥ 50% 页面重复出现的短文本（≤ 40 字；含"页"的文本忽略数字比较）视为页眉页脚，避免误删正文中重复的"甲方："；页码样式（第 X 页 / - 3 - / 3/10 / Page 2）直接丢弃。`text_level` → title，表格 HTML 转制表符文本，签署区（甲方（盖章）、日期：）→ signature，列表 → list_item。
+  - `build_docx_blocks(paragraphs, content_list)`（ADR-CR-003）：以 python-docx 非空段落为主序列，MinerU 文本块按 NFKC + 去空白后的 rapidfuzz 相似度在单调窗口（8 段）内对齐，阈值 85；MinerU 拆开的段落按包含关系匹配（短于 6 字的碎片只认精确包含）。对齐率 ≥ 95% 时按位置插入 MinerU 识别的表格，否则只用 docx 段落。段落块带 `paragraph_idx`（`document.paragraphs` 下标），表格块带 `table_idx`。
+  - 样例生成器：8 类合同模板 × 每类 3 份 = 24 份，覆盖 6 种编号体系（第一条 / 第一条+（一） / 第1条+1） / 1.+1.1 / 一、+（一） / 第一章+第一条），18 份 docx、6 份 pdf（其中 2 份为栅格化的扫描件）。docx 的 parsed.json 加入 MinerU 式噪声（拆段、全半角标点、丢空格）；pdf 的 parsed.json 每页带页眉、页脚、页码，扫描件的页眉页脚不标类型，用来检验启发式去除。
+- 验证：
+  - `make lint` ✅；`make test-fast`：218 passed（新增 17 个）
+  - 完成标准：3 份样例 docx（purchase-001、nda-001、sales-amount-mismatch）对齐率均为 1.000（≥ 0.95），且块数与生成器给出的块序列一致、不含页眉页脚 / 页码；4 份 pdf 样例（含 2 份扫描件）normalize 后块数与金标准一致（页眉页脚、页码全部去除）。全部 24 份抽查：块数全部一致，docx 对齐率最低 1.000（修复短碎片匹配前 labor_outsourcing-001 为 0.950，原因是"按月结算。"5 字碎片被排除在包含匹配之外）
+- 完成标准逐条：对齐成功率 ≥ 95% ✅ · 页眉页脚被去除 ✅
+- 坑：YAML 1.1 把键 `no` 解析成布尔值 False，占位符改名 `contract_no`。
+- 新增依赖 / 配置 / 表字段：无（生成器使用已有的 python-docx、pyyaml；本机工具 soffice、pdftoppm、pdfunite 只在重新生成 pdf 时需要）
+- 下一步：CR-08
+
+## 2026-12-12 · CR-08 条款树切分
+- 状态：完成
+- 改动：`domain/parsing/segmenter.py`；测试 `tests/unit/test_segmenter.py`
+- 设计要点：
+  - 识别 `第X章` / `第X条` / `X、` / `X.` / `X.Y` / `（X）` / `X）`（全角、半角括号与句点都认，中文数字与阿拉伯数字都认）。"第三条款"这类正文引用、"1.5万元"、"2026年"不当作编号。
+  - 层级不写死，用"编号种类栈"按出现顺序推断：新种类压栈成为子级，序号须从 1 开始；已在栈中的种类弹回该层成为兄弟，序号须连续；`第X条` 跨章全文连续（每章重新从 1 起也接受）；`X.Y` 的 X 须等于最近的阿拉伯数字编号祖先。
+  - 条款 ID：章 `ch-<n>`，条 `c-<n>`（文档中第一个出现的非章编号种类视为"条"层），下级 `<父ID>-<n>`；条下没有编号的正文段落各自成为一款 `c-<条>-<j>`，表格并入最后一款或当前最深节点。首个编号前（标题、当事人信息）归 `c-0`，最后一个编号之后从第一个签署块起归 `c-sign`（正文中像签署语的句子不会被当作签署区）。
+  - `ClauseNode.block_ids` / `text` 含全部子孙块，便于审查时直接取整条原文；`boundaries()` 输出评测格式。
+  - 跳号、混用编号体系（子级不从 1 开始、兄弟不连续、`X.Y` 前缀不符）或完全没有编号时，降级为按段落切分（`p-<k>`，每块一个节点），`quality="degraded"`，`issues` 记录原因（块 ID + 编号，不含正文）。写入 `reviews.segment_quality` 由 workflow 的 structure 节点负责（CR-14）。
+- 验证：
+  - `make lint` ✅；`make test-fast` ✅（新增 36 个）
+  - segmentation 评测（24 份，6 种编号体系，docx 18 / pdf 6 含 2 份扫描件）：F1 = 1.000，降级 0 份
+- 完成标准逐条：6 种编号体系单测 ✅（article_cn / article_cn_paren / article_arabic / arabic_dot / cn_dun / chapter_article 各有用例）· 跳号与混用降级并设置 quality ✅ · F1 ≥ 0.95 ✅（1.000）
+- 说明：样例由生成器构造，编号规整，F1 满分不代表真实合同效果；真实合同的切分质量要靠客户环境评测和后续扩充样例（例如条内夹杂列表、附件、编号写在表格里）来检验。
+- 新增依赖 / 配置 / 表字段：无
+- 下一步：CR-09
+
+## 2026-12-12 · CR-09 评测接入 segmentation 与 classify
+- 状态：完成
+- 改动：`SVC/src/contract_review/evals.py`（新建）、`domain/parsing/pipeline.py`（`structure()`：content_list + 可选 docx 段落 → Block → 条款树，评测与之后的 structure 节点共用）、测试 `tests/unit/test_evals.py`；`scripts/make_eval_contracts.py` 重新生成时保留 `reviewed: true` 的 findings；`evals/contract-review/files/README.md`、`docs/design/评测与验收.md` §2 更新样例说明与条款 ID 规则
+- 设计要点：
+  - segmentation：target 读样例 parsed.json（docx 另读原文段落对齐），切分后输出边界；指标 `f1` / `precision` / `recall`（`(clause_id, 起, 止)` 三元组，样例间合并计数）与 `degraded_ratio`（越低越好）；按 `tags`、`numbering` 分组。
+  - classify：指标 `accuracy`，按 `tags` 分组；`make_classify_target(fn)` 供 CR-10 接入识别器。接入前 target 报"未实现"，该子集准确率为 0。
+  - findings：按评测与验收 §3 匹配（checklist_item_id 相同且 clause_ids 有交集，缺失类不要求条款，一对一贪心），输出 `recall.{high,medium,low}`、`recall`、`precision`（只算 risk / missing）、`level_agreement`；按 `reviewed`、`tags` 分组，报告里有 `reviewed=False` / `reviewed=True` 两组。target 由 CR-14 接入。
+- 验证：
+  - `make lint` ✅；`make test-fast` ✅
+  - `make eval P=contract-review SUBSET=segmentation`：24 个样例 0 失败，segmentation.f1 = 1（≥ 0.95，pass），degraded_ratio = 0，报告写到 `reports/contract-review/<时间戳>.{json,md}`（reports/ 不入库）
+  - 不带 SUBSET 跑全部子集：classify.accuracy、findings.* 因 target 未接入为 0，退出码 1。这是预期状态，CR-10 / CR-14 完成后转绿
+- 完成标准逐条：
+  1. ≥ 10 份虚构合同 ✅ 24 份（docx 18、pdf 6 含 2 份扫描件），评测与验收 §5 需要的 purchase-001.docx、lease-scan-003.pdf、sales-amount-mismatch.docx、引用《合同法》的合同（purchase-002 / purchase-003）都在；加密 docx、35MB pdf 由测试运行时生成
+  2. segmentation、classify 标注并注册 ✅；`make eval ... SUBSET=segmentation` 输出报告 ✅
+  3. findings 由 AI 起草（67 条，`reviewed: false`）✅；报告按 reviewed 分组 ✅
+- 观察：baseline 中未运行子集的指标在报告里一律显示 `>=`（如 `perf.p95_seconds_20pages >= 300`），只是 skipped 行的显示问题；perf 子集注册时用 `higher_is_better=False` 后比较方向会正确变为 `<=`，不改评测运行器。
+- 新增依赖 / 配置 / 表字段：无
+- 下一步：开 M2 PR；之后 CR-10
