@@ -214,7 +214,7 @@
   - 完成标准：按评测与验收 §3 实现匹配和指标；报告按 tags 分组；真实模型跑一次，结果写 PROGRESS。未达 baseline 时拆出调优任务（CR-19a…）而不是改阈值
 
 ### M4 导出、反馈与交付（验收：AC1、AC5、AC8 通过）
-- [ ] **CR-20 批注版 Word 导出**
+- [x] **CR-20 批注版 Word 导出**
   - 依赖：CR-18
   - 文件范围：`SVC/src/contract_review/domain/export/docx_annotator.py`、`SVC/src/contract_review/api/routes_reviews.py`（下载接口）
   - 完成标准：quote 跨 run 时正确拆分；pdf 来源生成新 docx；末尾汇总表；LibreOffice headless 转换成功的集成测试

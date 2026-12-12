@@ -1,6 +1,7 @@
 """审查任务：创建、状态、取消、意见列表、批注版下载。"""
 
 from typing import Annotated, Any
+from urllib.parse import quote
 from uuid import UUID
 
 from adp_core.errors import NOT_IMPLEMENTED, AppError
@@ -8,7 +9,7 @@ from adp_core.fastapi import Envelope, ErrorEnvelope, ok
 from fastapi import APIRouter, Path, Query, Request
 from fastapi.responses import Response
 
-from contract_review.api.deps import ReviewServiceDep, actor_of
+from contract_review.api.deps import ResultServiceDep, ReviewServiceDep, actor_of
 from contract_review.api.roles import StaffDep
 from contract_review.api.schemas import (
     CreateReviewRequest,
@@ -96,9 +97,20 @@ async def list_findings(
     summary="下载批注版 Word",
     response_class=Response,
     responses={
-        200: {"content": {DOCX_MEDIA_TYPE: {"schema": {"type": "string", "format": "binary"}}}}
+        200: {"content": {DOCX_MEDIA_TYPE: {"schema": {"type": "string", "format": "binary"}}}},
+        404: {"model": ErrorEnvelope},
+        409: {"model": ErrorEnvelope},
     },
 )
-async def download_annotated(principal: StaffDep, task_id: Annotated[UUID, Path()]) -> Response:
-    """批注版下载（CR-20 实现）。"""
-    raise AppError(NOT_IMPLEMENTED)
+async def download_annotated(
+    principal: StaffDep,
+    request: Request,
+    service: ResultServiceDep,
+    task_id: Annotated[UUID, Path()],
+) -> Response:
+    """任务成功结束后下载批注版；未完成 409（30006）。"""
+    file = await service.download_annotated(actor_of(principal, request), task_id)
+    disposition = f"attachment; filename=annotated.docx; filename*=UTF-8''{quote(file.filename)}"
+    return Response(
+        file.data, media_type=DOCX_MEDIA_TYPE, headers={"Content-Disposition": disposition}
+    )

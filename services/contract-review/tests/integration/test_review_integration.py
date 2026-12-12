@@ -6,7 +6,7 @@
 import asyncio
 import io
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +18,7 @@ from adp_core.testing import make_test_engine, make_test_s3_storage, test_settin
 from adp_llm import Gateway
 from adp_llm.fake import FakeLLM
 from contract_review import migrate
+from contract_review.api.routes_reviews import DOCX_MEDIA_TYPE
 from contract_review.domain.review.nodes import ReviewDeps, ReviewNodes
 from contract_review.domain.review.runner import ReviewRunner
 from contract_review.domain.review.workflow import NODE_PROGRESS, build_review_graph
@@ -156,7 +157,9 @@ async def _cleanup(env: Env, contract_id: str) -> None:
     await env.storage.delete(f"{tenant}/contracts/{contract_id}/original.docx")
 
 
-async def test_create_run_and_poll_review(make_settings: Callable[..., Settings]) -> None:
+async def test_create_run_and_poll_review(
+    make_settings: Callable[..., Settings], docx_to_pdf: Callable[[bytes], Awaitable[bytes]]
+) -> None:
     env = Env(make_settings)
     await env.prepare()
     task_id, contract_id, client, app = await env.create_task()
@@ -167,6 +170,7 @@ async def test_create_run_and_poll_review(make_settings: Callable[..., Settings]
     again = run_review_async(task_id, env.settings, storage=env.storage)
     assert await again == "succeeded"  # 重复投递幂等（已结束的任务直接跳过）
     polled = (await client.get(f"/api/v1/reviews/{task_id}")).json()["data"]
+    download = await client.get(f"/api/v1/reviews/{task_id}/annotated.docx")
     await client.aclose()
     await app.state.container.engine.dispose()
 
@@ -192,6 +196,12 @@ async def test_create_run_and_poll_review(make_settings: Callable[..., Settings]
         t=uuid.UUID(task_id),
     )
     assert parsed[0].parsed_ref.endswith(f"/reviews/{task_id}/parsed.json")
+    # CR-20：批注版可下载，批注数与意见数一致，LibreOffice 能打开
+    assert download.status_code == 200
+    assert download.headers["content-type"].startswith(DOCX_MEDIA_TYPE)
+    doc = Document(io.BytesIO(download.content))
+    assert len(doc.comments) == len(rows)
+    assert (await docx_to_pdf(download.content)).startswith(b"%PDF")
     await _cleanup(env, contract_id)
 
 

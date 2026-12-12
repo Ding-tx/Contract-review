@@ -649,3 +649,17 @@
 - 完成标准逐条：按 §3 匹配和指标 ✅ · 报告按 tags 分组 ✅ · 真实模型跑一次：云端无模型端点，按规程 §8 写入待验证清单 · 未达 baseline 时拆调优任务：待真实结果出来后执行
 - 新增依赖 / 配置：无
 - 下一步：M3 完成，等待 PR 合并；之后是 M4（CR-20 批注版 Word 导出）
+
+## 2026-12-12 · PR 11（M3 第二批）合并
+- PR 11 的 lint / test-fast / contract-test 通过后合并（集成 job 按 CI 配置只在 main 上跑）
+
+## 2026-12-12 · CR-20 批注版 Word 导出
+- 状态：完成
+- 改动：`domain/export/docx_annotator.py`（新增）；`domain/review/nodes.py` 实现 export 节点、aggregate 写 locator；`domain/results.py`（新增 `ResultService.download_annotated`）；`domain/ports.py`（`ReviewStore.save_artifacts`、`ResultRepo`）；`infra/repo_sqlalchemy.py`（`SqlReviewStore.save_artifacts` upsert、`SqlResultRepo`）；`api/routes_reviews.py` 下载接口、`api/deps.py`；契约 annotated.docx 补 404 响应；`domain/review/citation.py` 公开 `block_ids`；CI 集成 job 安装 libreoffice-writer；技术设计 §4、数据模型 locator 说明
+- 设计要点：见技术设计 §4"实现"。批注定位优先精确 quote（跨 run 拆分、保留格式），其次整段，缺失类挂标题；pdf 来源重建 docx；末尾汇总表；日志只记计数（exact / paragraph / fallback）。
+- 测试：`tests/unit/test_export.py`（跨 run 精确拆分且加粗格式保留、整段与标题兜底、汇总表内容、依据提示、pdf 来源重建、下载 200 / 30006 / 跨租户 404）；`tests/integration/test_export_integration.py`（docx 来源与扫描 pdf 来源的产物经 LibreOffice headless 转 PDF 成功）；`test_review_integration` 增加经 API 下载、批注数 = 意见数、LibreOffice 转换；`test_contract_routes` 把下载接口移出"未实现"列表；`tests/conftest.py` 新增 `docx_to_pdf` fixture
+- 验证：`make lint` ✅；`make contract-test` ✅；`make test-fast` ✅（445 passed）；相关集成测试 4 passed（本机 LibreOffice）
+- 完成标准逐条：quote 跨 run 正确拆分 ✅ · pdf 来源生成新 docx ✅ · 末尾汇总表 ✅ · LibreOffice headless 转换集成测试 ✅
+- 开 PR 前自审（下载接口涉及数据）：按租户查任务与产物；未成功结束不给下载；写审计；文件名不含合同标题（避免当事人名称进入响应头与日志）。
+- 新增依赖 / 配置：无 Python 依赖；CI 集成 job 新增系统包 libreoffice-writer（仅测试用，运行时不需要）
+- 下一步：CR-21（意见列表与反馈）

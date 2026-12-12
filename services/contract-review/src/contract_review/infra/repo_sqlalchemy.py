@@ -7,6 +7,7 @@ from uuid import UUID
 
 from adp_core.ids import uuid7
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -293,3 +294,41 @@ class SqlReviewStore:
                 for n, f in enumerate(findings)
             )
             await session.commit()
+
+    async def save_artifacts(
+        self, tenant_id: UUID, task_id: UUID, annotated_docx_key: str, summary_json_key: str
+    ) -> None:
+        """按任务 upsert。"""
+        stmt = pg_insert(orm.ReviewArtifact).values(
+            task_id=task_id,
+            tenant_id=tenant_id,
+            annotated_docx_key=annotated_docx_key,
+            summary_json_key=summary_json_key,
+        )
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[orm.ReviewArtifact.task_id],
+            set_={
+                "annotated_docx_key": annotated_docx_key,
+                "summary_json_key": summary_json_key,
+            },
+        )
+        async with self.session_factory() as session:
+            await session.execute(stmt)
+            await session.commit()
+
+
+class SqlResultRepo:
+    """``ResultRepo`` 实现（请求级 session，提交由调用方负责）。"""
+
+    def __init__(self, session: AsyncSession) -> None:
+        """使用调用方的 session。"""
+        self.session = session
+
+    async def annotated_key(self, tenant_id: UUID, task_id: UUID) -> str | None:
+        """review_artifacts.annotated_docx_key。"""
+        key: str | None = await self.session.scalar(
+            select(orm.ReviewArtifact.annotated_docx_key).where(
+                orm.ReviewArtifact.tenant_id == tenant_id, orm.ReviewArtifact.task_id == task_id
+            )
+        )
+        return key

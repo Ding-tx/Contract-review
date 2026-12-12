@@ -97,6 +97,7 @@ paths:
       parameters: [{$ref: '#/components/parameters/TaskId'}]
       responses:
         "200": {description: docx 文件, content: {application/vnd.openxmlformats-officedocument.wordprocessingml.document: {schema: {type: string, format: binary}}}}
+        "404": {$ref: '#/components/responses/Error'}
         "409": {$ref: '#/components/responses/Error'}
   /api/v1/findings/{finding_id}/feedback:
     post:

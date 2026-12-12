@@ -231,6 +231,11 @@ class _EvalStore:
     ) -> None:
         self.findings = list(findings)
 
+    async def save_artifacts(
+        self, tenant_id: uuid.UUID, task_id: uuid.UUID, docx_key: str, summary_key: str
+    ) -> None:
+        return None
+
 
 async def run_workflow_case(
     case: dict[str, Any],

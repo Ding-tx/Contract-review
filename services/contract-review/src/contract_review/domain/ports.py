@@ -226,3 +226,17 @@ class ReviewStore(Protocol):
     ) -> None:
         """用最终意见整体替换该任务的意见（续跑时幂等），``sort_order`` 按列表顺序。"""
         ...
+
+    async def save_artifacts(
+        self, tenant_id: UUID, task_id: UUID, annotated_docx_key: str, summary_json_key: str
+    ) -> None:
+        """记录导出产物的对象键（review_artifacts，按任务覆盖）。"""
+        ...
+
+
+class ResultRepo(Protocol):
+    """审查结果查询与反馈（限定租户）。"""
+
+    async def annotated_key(self, tenant_id: UUID, task_id: UUID) -> str | None:
+        """批注版 docx 的对象键；没有产物时为 None。"""
+        ...
