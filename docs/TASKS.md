@@ -165,7 +165,7 @@
     3. findings 子集由 AI 起草金标准，标注 `"reviewed": false`；评测报告区分 reviewed / 未 reviewed 两组。金标准人工审核是并行的人工事项，不阻塞后续任务
 
 ### M3 审查 workflow（验收：findings 评测达到 baseline，UC3/UC4/UC5 通过）
-- [ ] **CR-10 合同类型识别**
+- [x] **CR-10 合同类型识别**（真实模型评测待验）
   - 依赖：CR-08
   - 文件范围：`SVC/src/contract_review/domain/classify.py`、`SVC/src/contract_review/prompts/classify.v1.jinja2`
   - 完成标准：FakeLLM 单测；真实模型 classify 准确率 ≥ 0.92（eval 结果写 PROGRESS）

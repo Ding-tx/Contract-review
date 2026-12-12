@@ -480,3 +480,18 @@
 - 观察：baseline 中未运行子集的指标在报告里一律显示 `>=`（如 `perf.p95_seconds_20pages >= 300`），只是 skipped 行的显示问题；perf 子集注册时用 `higher_is_better=False` 后比较方向会正确变为 `<=`，不改评测运行器。
 - 新增依赖 / 配置 / 表字段：无
 - 下一步：开 M2 PR；之后 CR-10
+
+## 2026-12-12 · PR 9（M2）合并
+- PR 9 合并为 main 2843df6；PR 上 lint / test-fast / contract-test ✅。main 推送后的 CI 结果见后续记录。
+
+## 2026-12-12 · CR-10 合同类型识别
+- 状态：完成（真实模型评测待验，见待验证清单）
+- 改动：`domain/classify.py`、`prompts/classify.v1.jinja2`；`domain/ports.py` 新增 `LLMClient`（结构化输出）与 `PromptRenderer` 两个 Protocol；`infra/llm.py`（`GatewayLLM` 基于 `adp_llm.Gateway` 实现 `LLMClient`，`prompt_registry()`）；`domain/models.py` 新增 `ContractType`；`settings.py` 新增 `prompt_versions`（`CR_PROMPT_VERSIONS`，已同步 `.env.example`）；`evals.py` 的 classify 子集接入真实模型 target；测试 `tests/unit/test_classify.py`
+- 设计要点：
+  - domain 不直接 import `adp_llm`：`adp_llm` 顶层依赖 httpx，会触发 import-linter 的"domain 不依赖外部 IO"契约，所以在 domain 定义 Protocol，由 infra 适配。
+  - 用户已指定类型时直接采用、不调模型；否则取标题 + 前 3000 字，chat-fast + JSON Schema（guided decoding）输出 `{contract_type, confidence}`；置信度 < 0.6 归 other，保留模型原判 `model_type` 供排查。输出不合 Schema 由 Gateway 回喂重试 1 次，仍失败抛 20002。
+  - Prompt 版本经 `Settings.prompt_version(name)` 读取（工程规范 §11"settings 中切换默认版本"）。
+- 验证：`make lint` ✅；`make test-fast` ✅（新增 13 个）；FakeLLM 覆盖正常识别、低置信度回退、阈值边界、用户指定跳过、非法类型、输出非法重试后 20002、重试后恢复
+- 完成标准逐条：FakeLLM 单测 ✅ · 真实模型准确率 ≥ 0.92：⏳ 云端环境没有模型端点（规程 §8），已写入待验证清单。有端点后执行 `make eval P=contract-review SUBSET=classify`
+- 新增依赖 / 配置 / 表字段：配置 `CR_PROMPT_VERSIONS`
+- 下一步：CR-11

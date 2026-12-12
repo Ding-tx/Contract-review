@@ -3,25 +3,31 @@
 子集：
 - segmentation：评测集 parsed.json → Block → 条款树，
   指标为条款边界 F1（``(clause_id, 起, 止)`` 三元组）。
-- classify：合同类型识别准确率。识别器由 CR-10 接入，接入前每个样例报"未实现"。
+- classify：合同类型识别准确率。调用真实模型（``ADP_LLM_ENDPOINTS`` 中的 chat-fast）；
+  没有配置端点时每个样例报错、准确率为 0。
 - findings：风险召回 / 精确率 / 等级一致率，按 ``reviewed`` 区分金标准是否经人工审核。
-  审查 workflow 由 CR-14 接入，接入前每个样例报"未实现"。
+  审查 workflow 由 CR-18 / CR-19 接入，接入前每个样例报"未实现"。
 
 报告按 ``tags``（合同类型、docx / pdf / scanned）分组。
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+import functools
+from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import Any
 
 from adp_eval_kit import CaseResult, Metric, Subset, accuracy, register
+from adp_llm import Gateway
 
-from contract_review.domain.parsing.pipeline import structure
+from contract_review.domain.classify import classify_contract
+from contract_review.domain.parsing.pipeline import Structured, structure
 from contract_review.domain.parsing.segmenter import boundaries
 from contract_review.infra.docx_content import read_paragraphs
 from contract_review.infra.fake_parser import FakeParser, default_fixture_dir
+from contract_review.infra.llm import GatewayLLM, prompt_registry
+from contract_review.settings import Settings
 
 PROJECT = "contract-review"
 DATA_DIR = "evals/contract-review"
@@ -45,12 +51,17 @@ def _case_file(case: dict[str, Any]) -> Path:
 # ---------------------------------------------------------------- segmentation
 
 
-def segmentation_target(case: dict[str, Any]) -> dict[str, Any]:
-    """按评测集的 parsed.json 切分，返回预测的条款边界。"""
+def structured_case(case: dict[str, Any]) -> Structured:
+    """评测样例 → Block + 条款树（mock 解析，与 ``CR_MINERU_MODE=mock`` 一致）。"""
     items = FakeParser().load_case(str(case["case_id"]))
     path = _case_file(case)
     paragraphs = read_paragraphs(path.read_bytes()) if path.suffix.lower() == ".docx" else None
-    result = structure(items, paragraphs)
+    return structure(items, paragraphs)
+
+
+def segmentation_target(case: dict[str, Any]) -> dict[str, Any]:
+    """按评测集的 parsed.json 切分，返回预测的条款边界。"""
+    result = structured_case(case)
     return {
         "boundaries": boundaries(result.segmentation),
         "quality": result.segmentation.quality,
@@ -92,7 +103,7 @@ DEGRADED_RATIO = Metric(
 
 # ---------------------------------------------------------------- classify
 
-Classifier = Callable[[dict[str, Any]], str]
+Classifier = Callable[[dict[str, Any]], Awaitable[str]]
 
 
 def _not_implemented(task: str) -> Callable[[dict[str, Any]], Any]:
@@ -102,14 +113,36 @@ def _not_implemented(task: str) -> Callable[[dict[str, Any]], Any]:
     return run
 
 
-def make_classify_target(classifier: Classifier) -> Callable[[dict[str, Any]], dict[str, Any]]:
-    """把"样例 → 合同类型"的识别函数包装成评测 target。"""
+def make_classify_target(
+    classifier: Classifier,
+) -> Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]:
+    """把"样例 → 合同类型"的异步识别函数包装成评测 target。"""
 
-    def target(case: dict[str, Any]) -> dict[str, Any]:
-        predicted = classifier(case)
+    async def target(case: dict[str, Any]) -> dict[str, Any]:
+        predicted = await classifier(case)
         return {"predicted": predicted, "correct": predicted == case["contract_type"]}
 
     return target
+
+
+@functools.cache
+def _model_classifier() -> Classifier:
+    settings = Settings()
+    llm = GatewayLLM(Gateway(settings))
+    prompts = prompt_registry()
+    version = settings.prompt_version("classify")
+
+    async def classify(case: dict[str, Any]) -> str:
+        blocks = structured_case(case).blocks
+        result = await classify_contract(llm, prompts, blocks, version=version)
+        return result.contract_type
+
+    return classify
+
+
+async def model_classify_target(case: dict[str, Any]) -> dict[str, Any]:
+    """真实模型识别（按 Settings 中的端点与 Prompt 版本）。"""
+    return await make_classify_target(_model_classifier())(case)
 
 
 # ---------------------------------------------------------------- findings
@@ -189,14 +222,14 @@ def subsets(
         Subset(
             name="classify",
             dataset=f"{DATA_DIR}/classify.jsonl",
-            target=classify_target or _not_implemented("合同类型识别（CR-10）"),
+            target=classify_target or model_classify_target,
             metrics=[accuracy("correct")],
             group_by=["tags"],
         ),
         Subset(
             name="findings",
             dataset=f"{DATA_DIR}/findings.jsonl",
-            target=findings_target or _not_implemented("审查 workflow（CR-14）"),
+            target=findings_target or _not_implemented("审查 workflow（CR-18）"),
             metrics=[FINDINGS_METRICS],
             group_by=["reviewed", "tags"],
         ),

@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 from uuid import UUID
 
+from pydantic import BaseModel
+
 from contract_review.domain.models import AuditEvent, Contract, ReviewTask, TaskStatus
+
+T = TypeVar("T", bound=BaseModel)
+Message = dict[str, Any]
 
 
 class FileStore(Protocol):
@@ -124,4 +129,26 @@ class Parser(Protocol):
 
     async def parse(self, data: bytes, file_type: str, filename: str) -> ContentList:
         """解析一个文件。"""
+        ...
+
+
+class LLMClient(Protocol):
+    """结构化输出的模型调用（infra.llm.GatewayLLM 基于 adp_llm.Gateway 实现）。
+
+    ``model`` 为逻辑模型名（chat-main / chat-fast）；``name`` 用于 trace 与用量统计。
+    输出不符合 ``response_model`` 时由实现负责重试，最终失败抛 AppError(20002)。
+    """
+
+    async def structured(
+        self, model: str, messages: list[Message], response_model: type[T], *, name: str
+    ) -> T:
+        """返回校验后的结构化结果。"""
+        ...
+
+
+class PromptRenderer(Protocol):
+    """Prompt 模板渲染（adp_llm.PromptRegistry 满足此接口）。"""
+
+    def render(self, name: str, version: str = "v1", **variables: Any) -> str:
+        """渲染 ``<name>.<version>.jinja2``。"""
         ...
