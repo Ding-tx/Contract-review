@@ -2,7 +2,7 @@
 
 ## 当前状态（每次更新覆盖本节）
 - 当前阶段 / 里程碑：阶段 1 / M4 第二批进行中：CR-24 已完成；M4 第一批（CR-20～CR-23）已合并（PR 12）
-- 下一个任务：CR-25（前端审查页），之后 CR-26（交付文档）
+- 下一个任务：CR-25 进行中（后端接口已提交，下一步写 web/ 前端与 compose 服务），之后 CR-26（交付文档）
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
   - 待验证：仓库 Dockerfile 原样构建（云端沙箱拉不到 ghcr.io 的 uv 镜像、访问不了 deb.debian.org，只用临时 Dockerfile 验证过，见 CR-01；main CI 不构建应用镜像）。请在你的机器执行 `make up PROFILE=app` 确认
@@ -712,3 +712,12 @@
 - 完成标准逐条：并发 5 个 20 页任务并输出 P50 / P95 ✅ · 当前环境结果写 PROGRESS 并注明环境 ✅ · AC1 正式结论写入待人工验收清单 ✅
 - 新增依赖 / 配置：无（httpx、python-docx 已在 workspace 中）
 - 下一步：CR-25（前端审查页）
+
+## 2026-12-12 · CR-25 审查页（第 1 步：后端接口）
+- 状态：进行中（后端接口完成并提交；前端 web/ 与 compose 在第 2 步）
+- 改动：契约先改（`GET /reviews/{task_id}/document` 与 Block / Clause / Document schema；合同列表、详情补说明）；`domain/contracts.py`（`list`、`get` 写审计 `view_contract`）；`domain/results.py`（`document` 写审计 `view_document`）；`domain/ports.py`（`ContractRepo.list`）；`domain/models.py`（`ReviewTask.parsed_ref`）；`infra/repo_sqlalchemy.py`（`SqlContractRepo.list`，关键字中 `%` `_` `\` 转义后 ILIKE）；`api/routes_contracts.py`、`api/routes_reviews.py`、`api/schemas.py`；`scripts/contract_test.py` 支持自引用 schema（条款树 children 引用自身时原实现无限递归）；技术设计 §11
+- 设计要点：审查页左栏需要原文，原接口里没有；拆成单独的 document 接口（按任务取，和意见的 locator.block_ids 同源），只返回块 ID、类型、文本、页码与条款结构；合同详情不再返回条款树（契约描述原本写了"含条款树"，但 Contract schema 从未定义该字段），改为指向 document 接口
+- 测试：上传用例单测新增列表（租户隔离、关键字、分页）与详情审计；结果单测新增 document（解析前 409、审计、跨租户 404）；`test_ops_scripts` 新增自引用 schema 比较；`test_review_integration` 新增列表 / 详情 / 原文接口集成测试（块 ID 覆盖意见定位、关键字通配符按字面匹配、审计）；`test_contract_routes` 三个接口移出"未实现"
+- 验证：`make lint` ✅；`make contract-test` ✅；单测 313 passed；集成测试通过
+- 开 PR 前自审（新增读接口涉及合同数据）：全部按租户查询；document 不返回 bbox 与条款正文副本；查看写审计；日志只记 id
+- 下一步：CR-25 第 2 步（web/：Vite + React + TS，nginx 托管，compose 新增 contract-review-web）

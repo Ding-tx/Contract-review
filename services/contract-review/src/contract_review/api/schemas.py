@@ -63,6 +63,33 @@ class ContractPage(BaseModel):
     total: int
 
 
+class BlockOut(BaseModel):
+    """原文文本块（契约 Block）。"""
+
+    block_id: str
+    type: Literal["title", "paragraph", "table", "list_item", "header", "footer", "signature"]
+    text: str
+    page: int
+
+
+class ClauseOut(BaseModel):
+    """条款树节点（契约 Clause，不含正文，正文由 block_ids 指向 blocks）。"""
+
+    clause_id: str
+    number: str
+    title: str | None = None
+    level: int
+    block_ids: list[str]
+    children: list[ClauseOut]
+
+
+class DocumentOut(BaseModel):
+    """审查用原文（契约 Document）。"""
+
+    blocks: list[BlockOut]
+    clauses: list[ClauseOut]
+
+
 class TaskStats(BaseModel):
     """任务统计。"""
 

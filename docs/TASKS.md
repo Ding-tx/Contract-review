@@ -230,7 +230,7 @@
 - [x] **CR-24 性能测试**
   - 文件范围：`scripts/perf_contract.py`
   - 完成标准：脚本对 `evals/contract-review/files/` 中 20 页样例并发提交 5 个任务，输出 P50/P95；当前环境的结果写 PROGRESS 并注明环境（GPU 型号或 remote 端点）。AC1 的正式结论需在 2×4090 上复测，写入待人工验收清单
-- [ ] **CR-25 前端审查页（最小可用）**
+- [~] **CR-25 前端审查页（最小可用）**
   - 文件范围：`web/`、`deploy/docker-compose.yml`（新增 contract-review-web）
   - 参考：docs/design/技术设计.md §11
   - 完成标准：登录、上传、任务列表、左右分栏联动、采纳 / 驳回、下载；`npm run build` 与 `npm run lint` 通过；compose 中 healthy

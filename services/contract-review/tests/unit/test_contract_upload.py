@@ -49,6 +49,15 @@ class MemoryContracts:
         self.rows[contract.id] = saved
         return saved
 
+    async def list(
+        self, tenant_id: uuid.UUID, *, page: int, page_size: int, keyword: str | None = None
+    ) -> tuple[list[Contract], int]:
+        rows = [c for c in self.rows.values() if c.tenant_id == tenant_id]
+        rows = [c for c in rows if not keyword or keyword.lower() in c.title.lower()]
+        rows.sort(key=lambda c: c.created_at or datetime.min.replace(tzinfo=UTC), reverse=True)
+        start = (page - 1) * page_size
+        return rows[start : start + page_size], len(rows)
+
 
 class MemoryAudit:
     def __init__(self) -> None:
@@ -245,3 +254,29 @@ def test_upload_rejects_unknown_contract_type(
     )
     assert r.status_code == 400
     assert r.json()["code"] == 10001
+
+
+# ---------- CR-25：列表与详情 ----------
+
+
+async def test_list_filters_by_tenant_and_keyword_and_get_audits(
+    parts: Any, docx_bytes: Callable[..., bytes]
+) -> None:
+    svc = _service(parts)
+    a = await svc.upload(ACTOR, "采购合同A.docx", docx_bytes(pages=1))
+    await svc.upload(ACTOR, "租赁合同B.docx", docx_bytes(pages=2))
+    other = Actor(user_id=USER, tenant_id=uuid.uuid4())
+    await svc.upload(other, "采购合同C.docx", docx_bytes(pages=3))
+    items, total = await svc.list(ACTOR, page=1, page_size=20)
+    assert total == 2 and {c.title for c in items} == {"采购合同A", "租赁合同B"}
+    items, total = await svc.list(ACTOR, keyword=" 采购 ")
+    assert (total, [c.id for c in items]) == (1, [a.id])
+    page2, total = await svc.list(ACTOR, page=2, page_size=1)
+    assert total == 2 and len(page2) == 1
+    audit = parts[2]
+    before = len(audit.events)
+    assert (await svc.get(ACTOR, a.id)).id == a.id
+    assert [(e.action, e.target_id) for e in audit.events[before:]] == [("view_contract", a.id)]
+    with pytest.raises(AppError) as exc:
+        await svc.get(other, a.id)
+    assert exc.value.code == 10004

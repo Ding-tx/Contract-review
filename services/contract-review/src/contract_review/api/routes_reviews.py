@@ -12,6 +12,7 @@ from contract_review.api.deps import ResultServiceDep, ReviewServiceDep, actor_o
 from contract_review.api.roles import StaffDep
 from contract_review.api.schemas import (
     CreateReviewRequest,
+    DocumentOut,
     FindingOut,
     LawRefOut,
     ReviewTaskOut,
@@ -151,3 +152,21 @@ async def download_annotated(
     return Response(
         file.data, media_type=DOCX_MEDIA_TYPE, headers={"Content-Disposition": disposition}
     )
+
+
+@router.get(
+    "/{task_id}/document",
+    response_model=Envelope[DocumentOut],
+    summary="审查用原文",
+    responses={404: {"model": ErrorEnvelope}, 409: {"model": ErrorEnvelope}},
+)
+async def get_document(
+    principal: StaffDep,
+    request: Request,
+    service: ResultServiceDep,
+    task_id: Annotated[UUID, Path()],
+) -> dict[str, Any]:
+    """解析后的文本块与条款树（不含 bbox 等解析细节）；解析前 409（30006）。"""
+    data = await service.document(actor_of(principal, request), task_id)
+    doc = DocumentOut.model_validate(data)
+    return ok(doc.model_dump(mode="json"))

@@ -489,3 +489,41 @@ async def test_uc10_logs_contain_no_contract_text_and_views_are_audited(
         "download_annotated",
     } <= actions
     await _cleanup(env, contract_id)
+
+
+# ---------- CR-25：审查页所需接口 ----------
+
+
+async def test_contract_list_detail_and_document(make_settings: Callable[..., Settings]) -> None:
+    env = Env(make_settings)
+    await env.prepare()
+    task_id, contract_id, client, app = await env.create_task()
+    early = await client.get(f"/api/v1/reviews/{task_id}/document")
+    kw: dict[str, Any] = {"storage": env.storage, "gateway": env.gateway, "law": FakeLaw()}
+    assert await run_review_async(task_id, env.settings, **kw) == "succeeded"
+    page = (await client.get("/api/v1/contracts?page_size=100")).json()["data"]
+    none = (await client.get("/api/v1/contracts?keyword=%25_%25")).json()["data"]
+    detail = await client.get(f"/api/v1/contracts/{contract_id}")
+    missing = await client.get(f"/api/v1/contracts/{uuid.uuid4()}")
+    doc = (await client.get(f"/api/v1/reviews/{task_id}/document")).json()["data"]
+    findings = (await client.get(f"/api/v1/reviews/{task_id}/findings")).json()["data"]
+    await client.aclose()
+    await app.state.container.engine.dispose()
+
+    assert (early.status_code, early.json()["code"]) == (409, 30006)
+    mine = [c for c in page["items"] if c["id"] == contract_id]
+    assert mine and mine[0]["latest_task_id"] == task_id and page["total"] >= 1
+    assert none == {"items": [], "total": 0}  # % 和 _ 按字面匹配
+    assert detail.status_code == 200 and detail.json()["data"]["latest_task_id"] == task_id
+    assert missing.status_code == 404
+    block_ids = {b["block_id"] for b in doc["blocks"]}
+    assert doc["clauses"] and all("text" not in c for c in doc["clauses"])
+    located = [f for f in findings if f["locator"] and f["locator"]["block_ids"]]
+    assert located and all(set(f["locator"]["block_ids"]) <= block_ids for f in located)
+    audit = await _rows(
+        "SELECT action FROM contract_review.audit_logs WHERE target_id IN (:c, :t)",
+        c=uuid.UUID(contract_id),
+        t=uuid.UUID(task_id),
+    )
+    assert {"view_contract", "view_document"} <= {r.action for r in audit}
+    await _cleanup(env, contract_id)

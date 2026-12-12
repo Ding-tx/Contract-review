@@ -55,6 +55,12 @@ class ContractRepo(Protocol):
         """新增；唯一约束冲突抛 ``DuplicateContractError``。返回含数据库默认值的实体。"""
         ...
 
+    async def list(
+        self, tenant_id: UUID, *, page: int, page_size: int, keyword: str | None = None
+    ) -> tuple[list[Contract], int]:
+        """按上传时间倒序分页，返回（本页、总数）。"""
+        ...
+
 
 class TaskRepo(Protocol):
     """审查任务持久化。"""

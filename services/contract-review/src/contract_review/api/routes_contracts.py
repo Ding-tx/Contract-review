@@ -4,7 +4,6 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, cast
 from uuid import UUID
 
-from adp_core.errors import NOT_IMPLEMENTED, AppError
 from adp_core.fastapi import Envelope, ErrorEnvelope, ok
 from fastapi import APIRouter, File, Form, Path, Query, Request, UploadFile
 
@@ -62,17 +61,32 @@ async def upload_contract(
 @router.get("", response_model=Envelope[ContractPage], summary="合同列表")
 async def list_contracts(
     principal: StaffDep,
+    request: Request,
+    service: ContractServiceDep,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     keyword: Annotated[str | None, Query(max_length=100)] = None,
-) -> Envelope[ContractPage]:
-    """合同列表。"""
-    raise AppError(NOT_IMPLEMENTED)
+) -> dict[str, Any]:
+    """合同列表（按上传时间倒序，带最近一次审查任务）。"""
+    items, total = await service.list(
+        actor_of(principal, request), page=page, page_size=page_size, keyword=keyword
+    )
+    data = ContractPage(items=[contract_out(c) for c in items], total=total)
+    return ok(data.model_dump(mode="json"))
 
 
-@router.get("/{contract_id}", response_model=Envelope[ContractOut], summary="合同详情")
+@router.get(
+    "/{contract_id}",
+    response_model=Envelope[ContractOut],
+    summary="合同详情",
+    responses={404: {"model": ErrorEnvelope}},
+)
 async def get_contract(
-    principal: StaffDep, contract_id: Annotated[UUID, Path()]
-) -> Envelope[ContractOut]:
-    """合同详情。"""
-    raise AppError(NOT_IMPLEMENTED)
+    principal: StaffDep,
+    request: Request,
+    service: ContractServiceDep,
+    contract_id: Annotated[UUID, Path()],
+) -> dict[str, Any]:
+    """合同详情（写审计 view_contract）。"""
+    contract = await service.get(actor_of(principal, request), contract_id)
+    return ok(contract_out(contract).model_dump(mode="json"))

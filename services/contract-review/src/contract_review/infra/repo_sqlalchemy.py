@@ -58,6 +58,7 @@ def _task(row: orm.ReviewTask) -> ReviewTask:
         created_at=row.created_at,
         started_at=row.started_at,
         finished_at=row.finished_at,
+        parsed_ref=row.parsed_ref,
     )
 
 
@@ -94,6 +95,28 @@ class SqlContractRepo:
             )
         )
         return None if row is None else _contract(row, await self._latest_task(row.id))
+
+    async def list(
+        self, tenant_id: UUID, *, page: int, page_size: int, keyword: str | None = None
+    ) -> tuple[list[Contract], int]:
+        """按上传时间倒序分页；``keyword`` 按标题包含匹配（不区分大小写）。"""
+        cond = [orm.Contract.tenant_id == tenant_id]
+        if keyword:
+            escaped = keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            cond.append(orm.Contract.title.ilike(f"%{escaped}%", escape="\\"))
+        total = (
+            await self.session.scalar(select(func.count()).select_from(orm.Contract).where(*cond))
+            or 0
+        )
+        rows = await self.session.scalars(
+            select(orm.Contract)
+            .where(*cond)
+            .order_by(orm.Contract.created_at.desc(), orm.Contract.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        items = [_contract(r, await self._latest_task(r.id)) for r in rows.all()]
+        return items, int(total)
 
     async def add(self, contract: Contract) -> Contract:
         """新增（flush 以触发唯一约束并取回 created_at）。"""
