@@ -8,6 +8,7 @@ import hashlib
 import hmac
 import io
 import json
+import logging
 import uuid
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -128,7 +129,9 @@ class Env:
         await asyncio.to_thread(migrate.upgrade, self.url, "head")
         await seed_checklists(self.settings, SEED)
 
-    async def create_task(self, **body: Any) -> tuple[str, str, AsyncClient, Any]:
+    async def create_task(
+        self, sample: bytes | None = None, **body: Any
+    ) -> tuple[str, str, AsyncClient, Any]:
         app = create_app(self.settings, storage=self.storage, readiness_checks=[], queue=Queue())
         principal = Principal(
             sub=str(uuid.uuid4()), tenant_id=self.settings.default_tenant_id, role="legal_staff"
@@ -136,7 +139,9 @@ class Env:
         token = issue_token(principal, self.settings.jwt_secret.get_secret_value(), 5)[0]
         headers = {"Authorization": f"Bearer {token}", "X-Trace-Id": "it-review-trace"}
         client = AsyncClient(transport=ASGITransport(app=app), base_url="http://t", headers=headers)
-        up = await client.post("/api/v1/contracts", files={"file": ("a.docx", _unique_sample())})
+        up = await client.post(
+            "/api/v1/contracts", files={"file": ("a.docx", sample or _unique_sample())}
+        )
         contract_id = up.json()["data"]["id"]
         created = await client.post("/api/v1/reviews", json={"contract_id": contract_id, **body})
         task = created.json()["data"]
@@ -418,4 +423,69 @@ async def test_cancel_stops_worker_at_next_node_boundary(
         "SELECT count(*) AS n FROM lg_checkpoint.checkpoints WHERE thread_id = :t", t=task_id
     )
     assert checkpoints[0].n == 0
+    await _cleanup(env, contract_id)
+
+
+# ---------- CR-23：UC10 日志脱敏与审计 ----------
+
+
+def _windows(sample: bytes, size: int = 20) -> set[str]:
+    """合同正文（段落与表格单元格）中所有连续 ``size`` 字的片段。"""
+    doc = Document(io.BytesIO(sample))
+    texts = [p.text for p in doc.paragraphs]
+    texts += [c.text for t in doc.tables for row in t.rows for c in row.cells]
+    out: set[str] = set()
+    for t in texts:
+        t = t.strip()
+        out.update(t[i : i + size] for i in range(len(t) - size + 1))
+    return out
+
+
+async def test_uc10_logs_contain_no_contract_text_and_views_are_audited(
+    make_settings: Callable[..., Settings], capfd: pytest.CaptureFixture[str]
+) -> None:
+    root = logging.getLogger()
+    captured = io.StringIO()
+    handler = logging.StreamHandler(captured)
+    old_level = root.level
+    root.addHandler(handler)
+    root.setLevel(logging.DEBUG)  # 第三方库（httpx、sqlalchemy、langgraph 等）的标准日志也扫描
+    try:
+        env = Env(make_settings)
+        await env.prepare()
+        sample = _unique_sample()
+        task_id, contract_id, client, app = await env.create_task(sample=sample)
+        kw: dict[str, Any] = {"storage": env.storage, "gateway": env.gateway, "law": FakeLaw()}
+        assert await run_review_async(task_id, env.settings, **kw) == "succeeded"
+        listed = (await client.get(f"/api/v1/reviews/{task_id}/findings")).json()["data"]
+        await client.post(f"/api/v1/findings/{listed[0]['id']}/feedback", json={"action": "accept"})
+        download = await client.get(f"/api/v1/reviews/{task_id}/annotated.docx")
+        assert download.status_code == 200
+        await client.aclose()
+        await app.state.container.engine.dispose()
+    finally:
+        root.removeHandler(handler)
+        root.setLevel(old_level)
+    out, err = capfd.readouterr()
+    logs = out + err + captured.getvalue()
+    assert task_id in logs  # 确实采集到了本次任务的日志
+    windows = _windows(sample)
+    assert len(windows) > 100
+    leaked = sorted(w for w in windows if w in logs)
+    assert leaked == [], f"日志中出现合同正文片段：{len(leaked)} 处"
+    audit = await _rows(
+        "SELECT action FROM contract_review.audit_logs WHERE target_id IN (:c, :t) "
+        "OR (action LIKE 'feedback_%' AND target_id = :f)",
+        c=uuid.UUID(contract_id),
+        t=uuid.UUID(task_id),
+        f=uuid.UUID(listed[0]["id"]),
+    )
+    actions = {r.action for r in audit}
+    assert {
+        "upload_contract",
+        "create_review",
+        "view_findings",
+        "feedback_accept",
+        "download_annotated",
+    } <= actions
     await _cleanup(env, contract_id)

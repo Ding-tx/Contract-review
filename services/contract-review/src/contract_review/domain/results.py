@@ -98,10 +98,13 @@ class ResultService:
     async def list_findings(
         self, actor: Actor, task_id: UUID, risk_level: str | None = None
     ) -> list[StoredFinding]:
-        """任务的意见列表（可按风险等级过滤）；任务不存在 404。"""
+        """意见列表（可按风险等级过滤）；任务不存在 404。写审计 ``view_findings``（谁看过）。"""
         if await self.tasks.get(actor.tenant_id, task_id) is None:
             raise AppError(NOT_FOUND, "任务不存在")
-        return await self.results.list_findings(actor.tenant_id, task_id, risk_level)
+        items = await self.results.list_findings(actor.tenant_id, task_id, risk_level)
+        await self._audit(actor, "view_findings", task_id)
+        await self.uow.commit()
+        return items
 
     async def feedback(
         self,

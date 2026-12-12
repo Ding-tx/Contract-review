@@ -80,10 +80,11 @@ def _svc() -> tuple[ResultService, Results, Recorder]:
 
 
 async def test_list_and_filter() -> None:
-    svc, _, _ = _svc()
+    svc, _, rec = _svc()
     assert len(await svc.list_findings(ACTOR, TASK.id)) == 2
     (high,) = await svc.list_findings(ACTOR, TASK.id, "high")
     assert high.finding.risk_level == "high"
+    assert [(e.action, e.target_id) for e in rec.events] == [("view_findings", TASK.id)] * 2
     other = Actor(user_id=ACTOR.user_id, tenant_id=uuid.uuid4())
     with pytest.raises(AppError) as exc:
         await svc.list_findings(other, TASK.id)
@@ -100,8 +101,8 @@ async def test_feedback_latest_wins_and_audited() -> None:
     first, second = (fb for _, fb in results.feedback)
     assert (first.reason, first.edited_text) == ("同意", None)
     assert (second.edited_text, second.reason) == ("改为分期付款", None)
-    assert [e.action for e in rec.events] == ["feedback_accept", "feedback_edit"]
-    assert rec.commits == 2
+    assert [e.action for e in rec.events] == ["feedback_accept", "feedback_edit", "view_findings"]
+    assert rec.commits == 3
 
 
 @pytest.mark.parametrize("text", [None, "", "   "])

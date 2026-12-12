@@ -1,8 +1,8 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 1 / M3（审查 workflow）开发完成：CR-14～CR-19 已完成，待 PR 合并；CR-10～CR-13 已合并（PR 10，合并后 main CI 全绿）
-- 下一个任务：CR-20（批注版 Word 导出，M4）
+- 当前阶段 / 里程碑：阶段 1 / M4（导出与接口）第一批完成：CR-20～CR-23 已完成，待 PR 合并；M3（CR-14～CR-19）已合并（PR 11）
+- 下一个任务：CR-24（性能测试），之后 CR-25（前端审查页）、CR-26（交付文档）
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
   - 待验证：仓库 Dockerfile 原样构建（云端沙箱拉不到 ghcr.io 的 uv 镜像、访问不了 deb.debian.org，只用临时 Dockerfile 验证过，见 CR-01；main CI 不构建应用镜像）。请在你的机器执行 `make up PROFILE=app` 确认
@@ -15,6 +15,8 @@
   - 待人工验收：UC9 MCP 复用（CR-15）。`make up PROFILE=app` 后用 MCP Inspector（`npx @modelcontextprotocol/inspector`）以 Streamable HTTP 连接 `http://<主机>:8201/mcp`，Header `Authorization: Bearer <MCPLAW_TOKENS 中的一个>`，调 `search_law`（query="违约金过高"），应返回《民法典》第585条
   - 待验证：findings / citation 真实模型评测（CR-19）。配置 `ADP_LLM_ENDPOINTS` 的 chat-main、chat-fast，起 mcp-law-search 并导入法规后执行 `make eval P=contract-review SUBSET=findings` 和 `SUBSET=citation`，结果写本文件；未达 baseline 时拆调优任务 CR-19a…
   - 待验证：审查 workflow 端到端（CR-18）真实模型下的耗时与效果（UC1 / UC7 在真实 worker 上复核：任务执行中 `docker kill` worker 后重启，应从中断节点续跑）
+  - 待人工决定（不阻塞）：回调地址是否限制内网（CR-22）。目前 `callback_url` 只校验为 http(s) URL、不跟随重定向，可指向内网地址（SSRF 风险）。可选：加域名 / 网段白名单配置，或只允许公网地址。决定后写入"人工决定"
+  - 待人工验收：UC10 日志脱敏（CR-23）在真实容器上复核。`make up PROFILE=app` 跑完 UC1 后执行 `docker compose logs`，确认不含合同正文中任意连续 20 字（自动化测试已覆盖 API 与 worker 进程内日志）
   - 人工事项（并行，不阻塞）：审核 `evals/contract-review/findings.jsonl` 的 67 条 AI 起草金标准，审核通过的记录把 `reviewed` 改为 `true`（生成器重新生成时会保留）
 - 评测最新结果：segmentation.f1 = 1.000（24 份，2026-12-12，≥ 0.95 ✅）；law_search recall@5 = 0.975、mrr@10 = 0.828（40 条，开发语料，2026-12-12 ✅）；classify 待模型端点；findings / citation 已接入（CR-19），待模型端点
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 8 类均为 2025.06（purchase 原 5 项 + AI 起草）
@@ -684,3 +686,14 @@
 - 开 PR 前自审（回调是对外请求，涉及安全）：签名针对实际发送的字节；不跟随重定向；超时 10 秒；日志不记 URL 路径与回调体；回调体只含状态与统计，不含合同内容。遗留风险：`callback_url` 可指向内网地址（SSRF），已写入"待人工决定"
 - 新增依赖 / 配置：无（httpx 已是依赖；`CR_CALLBACK_SECRET` 已在 `.env.example`）
 - 下一步：CR-23（日志脱敏与审计验收）
+
+## 2026-12-12 · CR-23 日志脱敏与审计验收
+- 状态：完成
+- 改动：`packages/core/src/adp_core/logging.py`（新增 `safe_exc_info_processor` 替代 structlog 的 `format_exc_info`：异常只输出类型链与栈帧位置，不输出消息）；`domain/results.py`（查看意见列表写审计 `view_findings`）；工程规范 §5、技术设计 §6 审计说明
+- 设计要点：排查时发现异常堆栈会带出异常消息，SQLAlchemy 错误消息含 SQL 参数（可能是条款原文、当事人名称），模型输出解析错误也可能带正文，因此在共享库统一处理；PRD 要求"审计日志记录谁看过哪份合同"，原来只有下载和反馈有审计，补上查看意见。
+- 测试：`packages/core/tests/unit/test_logging.py` 新增异常链日志不含消息（`log.exception` 与 `exc_info=` 两种写法）；`test_review_integration` 新增 UC10：真实 PG + MinIO 跑完 UC1（上传、审查、查看、反馈、下载），同时采集 structlog 输出与根 logger（DEBUG，含第三方库）日志，断言不含样例合同正文（段落与表格）中任意连续 20 字，且审计含 upload_contract / create_review / view_findings / feedback_accept / download_annotated；`test_results_feedback` 断言查看写审计
+- 验证：`make lint` ✅；`make contract-test` ✅；`make test` ✅（484 passed，含集成）
+- 完成标准逐条：UC10 自动化测试通过 ✅（真实容器日志复核写入待人工验收清单）
+- 开 PR 前自审（日志与审计属数据处理）：异常类型名与栈帧位置不含数据；审计只记 id 与动作；查看审计在读取后提交，不影响返回内容。
+- 新增依赖 / 配置：无
+- 下一步：M4 第一批开 PR；之后 CR-24（性能测试）
