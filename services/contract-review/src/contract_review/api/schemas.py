@@ -39,6 +39,23 @@ class ContractOut(BaseModel):
     created_at: datetime
 
 
+class ChecklistOut(BaseModel):
+    """审查清单（契约 Checklist）。"""
+
+    id: str
+    contract_type: ContractType
+    version: str
+    is_active: bool
+    item_count: int
+    created_at: datetime | None = None
+
+
+class ChecklistList(BaseModel):
+    """清单列表。"""
+
+    items: list[ChecklistOut]
+
+
 class ContractPage(BaseModel):
     """合同分页。"""
 

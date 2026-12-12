@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 from uuid import UUID
 
 from pydantic import BaseModel
 
 from contract_review.domain.models import AuditEvent, Contract, ReviewTask, TaskStatus
+
+if TYPE_CHECKING:
+    from contract_review.domain.checklists import Checklist
 
 T = TypeVar("T", bound=BaseModel)
 Message = dict[str, Any]
@@ -151,4 +154,27 @@ class PromptRenderer(Protocol):
 
     def render(self, name: str, version: str = "v1", **variables: Any) -> str:
         """渲染 ``<name>.<version>.jinja2``。"""
+        ...
+
+
+class ChecklistRepo(Protocol):
+    """审查清单持久化。"""
+
+    async def upsert(self, checklist: Checklist, source_yaml: str) -> Checklist:
+        """按（租户, 类型, 版本）新增或覆盖清单项。
+
+        返回入库后的清单；已存在时沿用原 ID 与激活状态。
+        """
+        ...
+
+    async def activate(self, tenant_id: UUID, contract_type: str, checklist_id: UUID) -> None:
+        """把该清单设为该类型唯一的激活版本。"""
+        ...
+
+    async def list(self, tenant_id: UUID) -> list[Checklist]:
+        """租户全部清单。"""
+        ...
+
+    async def get_active(self, tenant_id: UUID, contract_type: str) -> Checklist | None:
+        """某类型当前激活的清单。"""
         ...

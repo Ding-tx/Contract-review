@@ -174,7 +174,7 @@
   - 文件范围：`SVC/src/contract_review/domain/rules/*.py`
   - 参考：docs/design/技术设计.md §3.3
   - 完成标准：中文大写金额解析覆盖"万/亿/角/分/整"；UC3 通过；每条规则至少 5 个单测
-- [ ] **CR-12 清单导入与清单驱动审查**
+- [x] **CR-12 清单导入与清单驱动审查**
   - 依赖：CR-10
   - 文件范围：`SVC/src/contract_review/api/routes_checklists.py`、`SVC/src/contract_review/domain/review/checklist_runner.py`、`SVC/src/contract_review/prompts/checklist_item.v1.jinja2`、`deploy/seed/contract-review/checklists/`
   - 完成标准：YAML 导入校验（缺字段报错）；批量 3–5 项一次调用；输出走 Pydantic 校验；FakeLLM 单测覆盖 risk/ok/missing/na 四种结论

@@ -13,10 +13,12 @@ from adp_core.storage import Storage
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from contract_review.domain.checklists import ChecklistService
 from contract_review.domain.contracts import ContractService
 from contract_review.domain.models import Actor
 from contract_review.domain.ports import TaskQueue
 from contract_review.domain.reviews import ReviewService
+from contract_review.infra.repo_checklists import SqlChecklistRepo
 from contract_review.infra.repo_sqlalchemy import SqlAuditLog, SqlContractRepo, SqlTaskRepo
 from contract_review.settings import Settings
 
@@ -100,6 +102,14 @@ def get_review_service(container: ContainerDep, session: SessionDep) -> ReviewSe
 
 
 ReviewServiceDep = Annotated[ReviewService, Depends(get_review_service)]
+
+
+def get_checklist_service(session: SessionDep) -> ChecklistService:
+    """审查清单用例。"""
+    return ChecklistService(SqlChecklistRepo(session), SqlAuditLog(session), session)
+
+
+ChecklistServiceDep = Annotated[ChecklistService, Depends(get_checklist_service)]
 
 
 def actor_of(principal: Principal, request: Request) -> Actor:

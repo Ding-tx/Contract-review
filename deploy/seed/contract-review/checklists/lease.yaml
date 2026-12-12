@@ -1,0 +1,43 @@
+# 租赁合同审查清单（AI 起草的开发用版本，覆盖评测金标准用到的清单项，待法务主管审定后替换）
+contract_type: lease
+version: "2025.06"
+items:
+  - id: LEA-002
+    name: 租赁物与权属
+    description: 租赁物位置、面积、用途是否明确，出租方是否有合法出租权
+    locate_hints: [租赁物, 房屋, 面积, 用途, 产权]
+    critical: true
+    risk_rules: 未写明权属证明或用途 → 中
+  - id: LEA-004
+    name: 解除权对等性
+    description: 双方提前解除合同的条件、通知期和违约责任是否对等
+    locate_hints: [解除, 提前, 终止, 通知]
+    stance_sensitive: true
+    critical: true
+    needs_law: true
+    risk_rules: 一方可无责提前解约而另一方无对等权利 → 高
+  - id: LEA-006
+    name: 维修责任划分
+    description: 主体结构、设施设备的维修责任划分是否合理
+    locate_hints: [维修, 修缮, 维护, 主体结构]
+    stance_sensitive: true
+    needs_law: true
+    risk_rules: 主体结构维修由承租方承担 → 中
+  - id: LEA-008
+    name: 租金与押金
+    description: 租金标准、支付周期、押金退还条件是否明确
+    locate_hints: [租金, 押金, 保证金, 支付]
+    critical: true
+    risk_rules: 押金退还条件不明确 → 中
+  - id: LEA-010
+    name: 装修与恢复原状
+    description: 是否约定装修审批、装修物归属及退租时恢复原状的标准
+    locate_hints: [装修, 改造, 恢复原状, 附合]
+    stance_sensitive: true
+    needs_law: true
+    risk_rules: 承租方需装修但无装修物归属与恢复原状约定 → 中
+  - id: LEA-012
+    name: 争议解决
+    description: 管辖法院或仲裁机构是否明确
+    locate_hints: [争议, 管辖, 仲裁, 法院]
+    risk_rules: 仲裁与诉讼并存 → 高

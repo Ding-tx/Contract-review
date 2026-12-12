@@ -120,10 +120,12 @@ paths:
       requestBody:
         required: true
         content: {multipart/form-data: {schema: {type: object, required: [file], properties: {file: {type: string, format: binary}, activate: {type: boolean, default: false}}}}}
-      responses: {"200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/EmptyEnvelope'}}}}}
+      responses:
+        "200": {description: 成功（同租户同类型同版本再次导入时覆盖内容，幂等）, content: {application/json: {schema: {$ref: '#/components/schemas/ChecklistEnvelope'}}}}
+        "422": {description: 清单 YAML 校验失败（30007），message 列出前 5 处问题, content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}}
     get:
       summary: 清单列表
-      responses: {"200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/EmptyEnvelope'}}}}}
+      responses: {"200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/ChecklistListEnvelope'}}}}}
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
@@ -195,6 +197,16 @@ components:
         law_refs: {type: array, items: {$ref: '#/components/schemas/LawRef'}}
         citation_status: {type: string, enum: [verified, fuzzy_fixed, law_unverified]}
         feedback: {type: [string, "null"], enum: [accept, reject, edit, null]}
+    Checklist:
+      type: object
+      required: [id, contract_type, version, is_active, item_count]
+      properties:
+        id: {type: string, format: uuid}
+        contract_type: {$ref: '#/components/schemas/ContractType'}
+        version: {type: string}
+        is_active: {type: boolean}
+        item_count: {type: integer}
+        created_at: {type: [string, "null"], format: date-time}
     Envelope:
       type: object
       required: [code, message, trace_id]
@@ -222,3 +234,14 @@ components:
       allOf: [{$ref: '#/components/schemas/Envelope'}, {type: object, properties: {data: {$ref: '#/components/schemas/ReviewTask'}}}]
     FindingListEnvelope:
       allOf: [{$ref: '#/components/schemas/Envelope'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/Finding'}}}}]
+    ChecklistEnvelope:
+      allOf: [{$ref: '#/components/schemas/Envelope'}, {type: object, properties: {data: {$ref: '#/components/schemas/Checklist'}}}]
+    ChecklistListEnvelope:
+      allOf:
+        - {$ref: '#/components/schemas/Envelope'}
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                items: {type: array, items: {$ref: '#/components/schemas/Checklist'}}

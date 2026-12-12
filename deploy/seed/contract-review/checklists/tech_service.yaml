@@ -1,0 +1,44 @@
+# 技术服务合同审查清单（AI 起草的开发用版本，覆盖评测金标准用到的清单项，待法务主管审定后替换）
+contract_type: tech_service
+version: "2025.06"
+items:
+  - id: TEC-002
+    name: 服务内容与交付成果
+    description: 服务范围、交付成果、技术指标是否具体可验收
+    locate_hints: [服务内容, 交付, 成果, 技术指标, 范围]
+    critical: true
+    risk_rules: 服务内容笼统、无可验收的交付成果 → 高
+  - id: TEC-005
+    name: 验收程序与期限
+    description: 验收标准、验收期限、视为验收的条件是否合理
+    locate_hints: [验收, 测试, 视为, 确认]
+    stance_sensitive: true
+    critical: true
+    risk_rules: 默认验收期过短（少于 10 个工作日）或未验收即视为合格 → 中
+  - id: TEC-007
+    name: 成果知识产权归属
+    description: 委托方付费形成的成果知识产权归属是否明确、是否对委托方不利
+    locate_hints: [知识产权, 著作权, 专利, 归属, 成果]
+    stance_sensitive: true
+    critical: true
+    needs_law: true
+    risk_rules: 委托方付费但成果归受托方、委托方仅有使用权 → 高
+  - id: TEC-009
+    name: 保密义务
+    description: 受托方接触委托方数据或系统时，是否约定保密义务与数据安全责任
+    locate_hints: [保密, 数据, 信息安全, 商业秘密]
+    critical: true
+    risk_rules: 接触数据但无保密条款 → 高
+  - id: TEC-011
+    name: 责任限额
+    description: 受托方违约或造成损失的赔偿责任限额是否合理
+    locate_hints: [赔偿, 责任, 上限, 限额, 损失]
+    stance_sensitive: true
+    needs_law: true
+    risk_rules: 赔偿上限低于已付费用或仅为一个月服务费 → 中
+  - id: TEC-013
+    name: 争议解决
+    description: 管辖法院或仲裁机构是否明确，是否对我方不利
+    locate_hints: [争议, 管辖, 仲裁, 法院]
+    stance_sensitive: true
+    risk_rules: 约定对方所在地管辖 → 中

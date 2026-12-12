@@ -1,0 +1,36 @@
+# 劳务外包合同审查清单（AI 起草的开发用版本，覆盖评测金标准用到的清单项，待法务主管审定后替换）
+contract_type: labor_outsourcing
+version: "2025.06"
+items:
+  - id: LAB-001
+    name: 外包内容与结算方式
+    description: 外包业务范围、成果标准、按成果或工作量结算的方式是否明确
+    locate_hints: [外包, 业务, 结算, 费用, 工作量]
+    critical: true
+    risk_rules: 按人头而非成果结算 → 中（有被认定为劳务派遣的风险）
+  - id: LAB-003
+    name: 用工管理边界
+    description: 外包人员是否由承包方自行管理，发包方是否直接指挥、考勤、发薪
+    locate_hints: [管理, 考勤, 指挥, 人员, 薪酬]
+    critical: true
+    needs_law: true
+    risk_rules: 发包方直接管理外包人员 → 高（可能被认定为劳务派遣或事实劳动关系）
+  - id: LAB-005
+    name: 社保与劳动关系
+    description: 是否明确外包人员与承包方建立劳动关系并由其缴纳社保
+    locate_hints: [社会保险, 社保, 劳动关系, 劳动合同]
+    critical: true
+    needs_law: true
+    risk_rules: 未约定 → 高
+  - id: LAB-006
+    name: 安全生产与工伤责任
+    description: 是否约定安全生产责任、工伤事故的责任承担与保险
+    locate_hints: [安全, 工伤, 事故, 保险]
+    critical: true
+    needs_law: true
+    risk_rules: 未约定安全生产及工伤责任 → 高
+  - id: LAB-008
+    name: 争议解决
+    description: 管辖法院或仲裁机构是否明确
+    locate_hints: [争议, 管辖, 仲裁, 法院]
+    risk_rules: 仲裁与诉讼并存 → 高

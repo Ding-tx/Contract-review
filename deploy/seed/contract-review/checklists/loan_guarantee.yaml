@@ -1,0 +1,42 @@
+# 借款担保合同审查清单（AI 起草的开发用版本，覆盖评测金标准用到的清单项，待法务主管审定后替换）
+contract_type: loan_guarantee
+version: "2025.06"
+items:
+  - id: LOA-002
+    name: 借款金额与用途
+    description: 借款金额、用途、放款方式是否明确
+    locate_hints: [借款金额, 用途, 放款, 借款]
+    critical: true
+    risk_rules: 用途不明 → 中
+  - id: LOA-004
+    name: 利率合法性
+    description: 利率是否超过司法保护上限，是否存在预扣利息（砍头息）
+    locate_hints: [利率, 利息, 年化, 预扣]
+    critical: true
+    needs_law: true
+    risk_rules: 年化利率超过一年期 LPR 四倍或预扣利息 → 高
+  - id: LOA-005
+    name: 还款方式与期限
+    description: 还款期限、还款方式、提前还款规则是否明确
+    locate_hints: [还款, 期限, 到期, 提前还款]
+    critical: true
+    risk_rules: 还款期限不明 → 高
+  - id: LOA-007
+    name: 保证方式与保证期间
+    description: 是否明确约定连带责任保证或一般保证、保证期间及保证范围
+    locate_hints: [保证, 担保, 连带, 保证期间]
+    stance_sensitive: true
+    critical: true
+    needs_law: true
+    risk_rules: 未约定保证方式或保证期间 → 高（推定一般保证，期间六个月）
+  - id: LOA-009
+    name: 违约与加速到期
+    description: 借款人违约时出借人是否可宣布提前到期、违约金是否合理
+    locate_hints: [违约, 提前到期, 罚息, 违约金]
+    needs_law: true
+    risk_rules: 无加速到期条款 → 中
+  - id: LOA-011
+    name: 争议解决
+    description: 管辖法院或仲裁机构是否明确
+    locate_hints: [争议, 管辖, 仲裁, 法院]
+    risk_rules: 仲裁与诉讼并存 → 高

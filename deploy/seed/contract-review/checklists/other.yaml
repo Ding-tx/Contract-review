@@ -1,0 +1,39 @@
+# 通用审查清单（其他类合同及置信度不足时使用；AI 起草的开发用版本，待法务主管审定后替换）
+contract_type: other
+version: "2025.06"
+items:
+  - id: OTH-001
+    name: 合作内容与双方义务
+    description: 合作内容、双方主要权利义务是否明确
+    locate_hints: [内容, 义务, 职责, 负责]
+    critical: true
+    risk_rules: 主要义务不明确 → 高
+  - id: OTH-002
+    name: 费用承担与支付
+    description: 费用金额、承担方、支付时间是否明确
+    locate_hints: [费用, 金额, 支付, 承担]
+    risk_rules: 费用承担不明确 → 中
+  - id: OTH-004
+    name: 安全与保险责任
+    description: 涉及场地、活动或人员时，是否约定安全管理责任与保险
+    locate_hints: [安全, 保险, 事故, 人身]
+    needs_law: true
+    risk_rules: 大型活动或现场作业未约定安全责任 → 高
+  - id: OTH-006
+    name: 解除与终止
+    description: 合同解除条件、通知期限及解除后的处理是否明确、对等
+    locate_hints: [解除, 终止, 提前]
+    stance_sensitive: true
+    risk_rules: 一方享有任意解除权 → 中
+  - id: OTH-008
+    name: 违约责任
+    description: 是否约定违约责任，双方是否对等
+    locate_hints: [违约, 赔偿, 违约金]
+    stance_sensitive: true
+    needs_law: true
+    risk_rules: 无违约责任 → 中
+  - id: OTH-010
+    name: 争议解决
+    description: 管辖法院或仲裁机构是否明确
+    locate_hints: [争议, 管辖, 仲裁, 法院]
+    risk_rules: 仲裁与诉讼并存 → 高

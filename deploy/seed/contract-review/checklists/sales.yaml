@@ -1,0 +1,45 @@
+# 销售合同审查清单（AI 起草的开发用版本，覆盖评测金标准用到的清单项，待法务主管审定后替换）
+contract_type: sales
+version: "2025.06"
+items:
+  - id: SAL-002
+    name: 产品与价款明确性
+    description: 产品名称、规格、数量、单价、总价是否明确，价款是否含税
+    locate_hints: [产品, 规格, 数量, 单价, 总价, 金额]
+    critical: true
+    risk_rules: 规格或数量缺失 → 高；未写明是否含税 → 低
+  - id: SAL-004
+    name: 付款期限与回款保障
+    description: 买方付款期限是否明确合理，是否附加由买方控制的付款条件
+    locate_hints: [付款, 账期, 支付, 结算, 回款]
+    stance_sensitive: true
+    critical: true
+    risk_rules: 账期超过 90 日或以买方资金状况等不确定事项为付款条件 → 高
+  - id: SAL-006
+    name: 所有权保留
+    description: 赊销或分期付款时，是否约定货款付清前卖方保留标的物所有权
+    locate_hints: [所有权, 保留, 风险转移, 交付]
+    stance_sensitive: true
+    critical: true
+    needs_law: true
+    risk_rules: 存在赊销但无所有权保留 → 高
+  - id: SAL-008
+    name: 质量异议期限
+    description: 买方提出质量异议的期限与方式是否明确，退换货条件是否合理
+    locate_hints: [质量, 异议, 退货, 换货, 检验]
+    stance_sensitive: true
+    needs_law: true
+    risk_rules: 异议期不受限制或无条件退换 → 中
+  - id: SAL-010
+    name: 逾期付款违约责任
+    description: 买方逾期付款的违约金或利息是否足以形成约束
+    locate_hints: [逾期付款, 违约金, 滞纳金, 违约]
+    stance_sensitive: true
+    needs_law: true
+    risk_rules: 违约金上限低于合同总额 5% → 中
+  - id: SAL-012
+    name: 争议解决
+    description: 管辖法院或仲裁机构是否明确，是否对我方不利
+    locate_hints: [争议, 管辖, 仲裁, 法院]
+    stance_sensitive: true
+    risk_rules: 约定对方所在地管辖 → 中；仲裁与诉讼并存 → 高

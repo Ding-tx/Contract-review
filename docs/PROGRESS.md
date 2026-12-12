@@ -512,3 +512,25 @@
 - 完成标准逐条：大写金额覆盖 万 / 亿 / 角 / 分 / 整 ✅ · UC3：sales-amount-mismatch.docx 产出 source=rule、RULE-AMOUNT、high 的意见 ✅（规则层单测；端到端 UC3 待 CR-18 组装 workflow 后复验）· 每条规则 ≥ 5 个单测 ✅（金额 8 + 解析 17、日期 6、主体 7、必备要素 5、废止法律 5）
 - 新增依赖 / 配置 / 表字段：无
 - 下一步：CR-12
+
+## 2026-12-12 · CR-12 清单导入与清单驱动审查
+- 状态：完成
+- 改动：
+  - 契约：`contracts/contract-review/openapi.yaml` 为 `/api/v1/checklists` 的 POST / GET 定义 `Checklist`、`ChecklistEnvelope`、`ChecklistListEnvelope` 响应和 422 错误（原为 EmptyEnvelope 占位），先改契约再实现，`make contract-test` ✅
+  - `domain/checklists.py`（YAML 校验 `parse_checklist`、`ChecklistService` 导入 / 激活 / 列表）、`domain/ports.py` 新增 `ChecklistRepo`、`infra/repo_checklists.py`、`api/routes_checklists.py`、`api/deps.py`、`api/schemas.py`
+  - `domain/review/clauses.py`（条级候选单元）、`domain/review/checklist_runner.py`、`prompts/checklist_item.v1.jinja2`
+  - `deploy/seed/contract-review/checklists/`：purchase 补 PUR-005，新增其余 7 类清单（共 8 份、47 项，覆盖评测金标准引用的全部清单项）；`deploy/seed/contract-review/seed.py` + `contract_review/seed.py`（`make seed S=contract-review` 导入默认租户并激活，幂等）
+  - 测试：`tests/unit/{test_checklists,test_checklist_runner}.py`、`tests/integration/test_checklists_integration.py`；`test_contract_routes.py` 把两个清单接口移出"未实现"列表
+- 设计要点：
+  - YAML 校验：pydantic `extra=forbid`，必填 id / name / description / locate_hints，清单项 ID 形如 `PUR-007` 且不可重复，contract_type 限 8 类；任何问题抛 30007（422），message 列出前 5 处（含字段路径，如 `items.1.name：缺少必填字段`），错误包络 data 仍为 null，符合契约。
+  - 导入幂等：按（租户, 类型, 版本）upsert（PG `ON CONFLICT`），重写清单项；`activate=true` 时同类型其他版本自动取消激活。读取时以入库的 YAML 为准重新解析。
+  - 定位：`locate_hints` 关键词计数（每词封顶 3 次，条标题命中 +2），可选叠加本合同条款向量相似度（`Embedder` Protocol，`Gateway.embed` 满足）；取 top-3 条。workflow 组装时（CR-18）决定是否开启向量。
+  - 批量：默认每批 4 项，末批不足 3 项时与前一批合并或均分，保证每批 3 至 5 项；`Semaphore(4)` 并发；输出 `BatchVerdicts` 经 Gateway 的 JSON Schema 校验（risk / missing 必须带等级，ok / na 去掉等级），模型漏答的项单独补问一次；不存在的条款 ID 被过滤。失败只记"清单项 ID:错误码"，不记合同内容。
+- 验证：
+  - `make lint` ✅；`make contract-test` ✅；`make test-fast` ✅
+  - `make test`（本机 infra）：382 passed，覆盖率 98%；清单集成测试 2 个（导入 / 激活 / 重复导入、种子幂等）通过
+  - `make seed S=contract-review` 连续执行两次均成功，导入 8 份
+- 完成标准逐条：YAML 导入校验（缺字段报错）✅ · 批量 3 至 5 项一次调用 ✅ · 输出走 Pydantic 校验 ✅ · FakeLLM 单测覆盖 risk / ok / missing / na ✅
+- 【人工事项】8 份清单中除原有 5 项外均为 AI 起草的开发用版本（文件头已注明），每类 5 到 6 项，远少于 PRD 的 20 到 40 项。请法务主管提供或审定正式清单，替换后重新 `make seed`。
+- 新增依赖 / 配置 / 表字段：`CR_PROMPT_VERSIONS` 默认值加入 checklist_item；无新依赖
+- 下一步：CR-13（法规库导入）
