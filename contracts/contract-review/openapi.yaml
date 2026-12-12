@@ -90,7 +90,8 @@ paths:
         - {$ref: '#/components/parameters/TaskId'}
         - {name: risk_level, in: query, schema: {type: string, enum: [high, medium, low]}}
       responses:
-        "200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/FindingListEnvelope'}}}}
+        "200": {description: 成功（按 sort_order 排序；feedback 为最近一次反馈）, content: {application/json: {schema: {$ref: '#/components/schemas/FindingListEnvelope'}}}}
+        "404": {$ref: '#/components/responses/Error'}
   /api/v1/reviews/{task_id}/annotated.docx:
     get:
       summary: 下载批注版 Word
@@ -112,9 +113,12 @@ paths:
               required: [action]
               properties:
                 action: {type: string, enum: [accept, reject, edit]}
-                edited_text: {type: string}
+                edited_text: {type: string, maxLength: 5000, description: "action=edit 时必填：修改后的意见"}
                 reason: {type: string, maxLength: 500}
-      responses: {"200": {description: 成功, content: {application/json: {schema: {$ref: '#/components/schemas/EmptyEnvelope'}}}}}
+      responses:
+        "200": {description: 成功（同一意见可多次反馈，以最近一次为准）, content: {application/json: {schema: {$ref: '#/components/schemas/EmptyEnvelope'}}}}
+        "400": {$ref: '#/components/responses/Error'}
+        "404": {$ref: '#/components/responses/Error'}
   /api/v1/checklists:
     post:
       summary: 导入审查清单（YAML）

@@ -12,9 +12,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from contract_review.domain.checklists import ChecklistSpec, parse_checklist
-from contract_review.domain.findings import Finding
+from contract_review.domain.findings import Finding, LawRef
 from contract_review.domain.models import AuditEvent, Contract, ReviewTask, TaskStatus
 from contract_review.domain.ports import DuplicateContractError
+from contract_review.domain.results import Feedback, StoredFinding
 from contract_review.infra import orm
 
 
@@ -332,3 +333,70 @@ class SqlResultRepo:
             )
         )
         return key
+
+    async def list_findings(
+        self, tenant_id: UUID, task_id: UUID, risk_level: str | None = None
+    ) -> list[StoredFinding]:
+        """按 sort_order；最近一次反馈用 DISTINCT ON 取。"""
+        latest = (
+            select(orm.FindingFeedback.finding_id, orm.FindingFeedback.action)
+            .where(orm.FindingFeedback.tenant_id == tenant_id)
+            .distinct(orm.FindingFeedback.finding_id)
+            .order_by(
+                orm.FindingFeedback.finding_id,
+                orm.FindingFeedback.created_at.desc(),
+                orm.FindingFeedback.id.desc(),
+            )
+            .subquery()
+        )
+        stmt = (
+            select(orm.Finding, latest.c.action)
+            .outerjoin(latest, latest.c.finding_id == orm.Finding.id)
+            .where(orm.Finding.tenant_id == tenant_id, orm.Finding.task_id == task_id)
+            .order_by(orm.Finding.sort_order)
+        )
+        if risk_level is not None:
+            stmt = stmt.where(orm.Finding.risk_level == risk_level)
+        rows = (await self.session.execute(stmt)).all()
+        return [StoredFinding(row.id, _finding(row), action) for row, action in rows]
+
+    async def finding_exists(self, tenant_id: UUID, finding_id: UUID) -> bool:
+        """意见是否存在（限定租户）。"""
+        found = await self.session.scalar(
+            select(orm.Finding.id).where(
+                orm.Finding.tenant_id == tenant_id, orm.Finding.id == finding_id
+            )
+        )
+        return found is not None
+
+    async def add_feedback(self, tenant_id: UUID, feedback: Feedback) -> None:
+        """追加反馈。"""
+        self.session.add(
+            orm.FindingFeedback(
+                id=feedback.id,
+                tenant_id=tenant_id,
+                finding_id=feedback.finding_id,
+                action=feedback.action,
+                edited_text=feedback.edited_text,
+                reason=feedback.reason,
+                user_id=feedback.user_id,
+            )
+        )
+        await self.session.flush()
+
+
+def _finding(row: orm.Finding) -> Finding:
+    return Finding(
+        source=row.source,
+        checklist_item_id=row.checklist_item_id,
+        verdict=row.verdict,
+        risk_level=row.risk_level,
+        title=row.title,
+        clause_ids=list(row.clause_ids or []),
+        quote=row.quote,
+        locator=row.locator,
+        reason=row.reason,
+        suggestion=row.suggestion,
+        law_refs=[LawRef.model_validate(r) for r in row.law_refs or []],
+        citation_status=row.citation_status,
+    )

@@ -171,6 +171,18 @@ async def test_create_run_and_poll_review(
     assert await again == "succeeded"  # 重复投递幂等（已结束的任务直接跳过）
     polled = (await client.get(f"/api/v1/reviews/{task_id}")).json()["data"]
     download = await client.get(f"/api/v1/reviews/{task_id}/annotated.docx")
+    # CR-21：意见列表、过滤、反馈（以最近一次为准）
+    listed = (await client.get(f"/api/v1/reviews/{task_id}/findings")).json()["data"]
+    highs = (await client.get(f"/api/v1/reviews/{task_id}/findings?risk_level=high")).json()
+    fid = listed[0]["id"]
+    fb_url = f"/api/v1/findings/{fid}/feedback"
+    accepted = await client.post(fb_url, json={"action": "accept"})
+    edited = await client.post(fb_url, json={"action": "edit", "edited_text": "改为分期付款"})
+    bad_edit = await client.post(fb_url, json={"action": "edit"})
+    missing = await client.post(
+        f"/api/v1/findings/{uuid.uuid4()}/feedback", json={"action": "accept"}
+    )
+    relisted = (await client.get(f"/api/v1/reviews/{task_id}/findings")).json()["data"]
     await client.aclose()
     await app.state.container.engine.dispose()
 
@@ -196,6 +208,21 @@ async def test_create_run_and_poll_review(
         t=uuid.UUID(task_id),
     )
     assert parsed[0].parsed_ref.endswith(f"/reviews/{task_id}/parsed.json")
+    assert [f["id"] for f in listed] and len(listed) == len(rows)
+    assert all(f["risk_level"] == "high" for f in highs["data"]) and highs["data"]
+    assert listed[0]["locator"]["block_ids"]
+    assert (accepted.status_code, edited.status_code) == (200, 200)
+    assert (bad_edit.status_code, missing.status_code) == (400, 404)
+    assert relisted[0]["feedback"] == "edit" and relisted[1]["feedback"] is None
+    fb_rows = await _rows(
+        "SELECT action, edited_text FROM contract_review.finding_feedback "
+        "WHERE finding_id = :f ORDER BY created_at",
+        f=uuid.UUID(fid),
+    )
+    assert [(r.action, r.edited_text) for r in fb_rows] == [
+        ("accept", None),
+        ("edit", "改为分期付款"),
+    ]
     # CR-20：批注版可下载，批注数与意见数一致，LibreOffice 能打开
     assert download.status_code == 200
     assert download.headers["content-type"].startswith(DOCX_MEDIA_TYPE)

@@ -19,7 +19,7 @@ from contract_review.domain.export.docx_annotator import (
 from contract_review.domain.findings import Finding, LawRef
 from contract_review.domain.models import Actor, AuditEvent, ReviewTask
 from contract_review.domain.parsing.pipeline import structure
-from contract_review.domain.results import ResultService
+from contract_review.domain.results import Feedback, ResultService, StoredFinding
 from contract_review.infra.docx_content import docx_to_content_list, read_paragraphs
 from docx import Document
 from docx.oxml.ns import qn
@@ -181,6 +181,17 @@ class Results:
 
     async def annotated_key(self, tenant_id: uuid.UUID, task_id: uuid.UUID) -> str | None:
         return self.key
+
+    async def list_findings(
+        self, tenant_id: uuid.UUID, task_id: uuid.UUID, risk_level: str | None = None
+    ) -> list[StoredFinding]:
+        return []
+
+    async def finding_exists(self, tenant_id: uuid.UUID, finding_id: uuid.UUID) -> bool:
+        return False
+
+    async def add_feedback(self, tenant_id: uuid.UUID, feedback: Feedback) -> None:
+        return None
 
 
 class Recorder:

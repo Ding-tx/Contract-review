@@ -663,3 +663,13 @@
 - 开 PR 前自审（下载接口涉及数据）：按租户查任务与产物；未成功结束不给下载；写审计；文件名不含合同标题（避免当事人名称进入响应头与日志）。
 - 新增依赖 / 配置：无 Python 依赖；CI 集成 job 新增系统包 libreoffice-writer（仅测试用，运行时不需要）
 - 下一步：CR-21（意见列表与反馈）
+
+## 2026-12-12 · CR-21 意见反馈与查询接口
+- 状态：完成
+- 改动：契约先改（findings 列表补 404；feedback 补 400 / 404、`edited_text` maxLength 5000 及说明）；`domain/results.py`（`StoredFinding`、`Feedback`、`list_findings`、`feedback`）；`domain/ports.py`（`ResultRepo` 扩展）；`infra/repo_sqlalchemy.py`（`SqlResultRepo.list_findings` 用 DISTINCT ON 取最近一次反馈、`finding_exists`、`add_feedback`）；`api/routes_reviews.py`（列表）、`api/routes_feedback.py`、`api/schemas.py`；数据模型补反馈语义
+- 设计要点：反馈追加保存（保留历史，PRD F10 用于评测集扩充），列表里的 `feedback` 取最近一次，满足"可覆盖修改"；edit 必须带非空 `edited_text`（10001 / 400）；意见与任务都按租户查，跨租户 404；每次反馈写审计 `feedback_<action>`；日志不记修改文本。
+- 测试：`tests/unit/test_results_feedback.py`（列表与过滤、最近一次为准、edit 必填、跨租户 404）；`test_review_integration` 经 API 验证列表、过滤、反馈覆盖、400 / 404、数据库中保留两条历史；`test_contract_routes` 两个接口移出"未实现"列表
+- 验证：`make lint` ✅；`make contract-test` ✅；`make test-fast` ✅；review 集成测试通过
+- 完成标准逐条：契约测试通过 ✅ · 反馈可覆盖修改 ✅
+- 新增依赖 / 配置 / 表字段：无
+- 下一步：CR-22（回调与取消）

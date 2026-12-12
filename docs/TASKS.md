@@ -218,7 +218,7 @@
   - 依赖：CR-18
   - 文件范围：`SVC/src/contract_review/domain/export/docx_annotator.py`、`SVC/src/contract_review/api/routes_reviews.py`（下载接口）
   - 完成标准：quote 跨 run 时正确拆分；pdf 来源生成新 docx；末尾汇总表；LibreOffice headless 转换成功的集成测试
-- [ ] **CR-21 意见反馈与查询接口**
+- [x] **CR-21 意见反馈与查询接口**
   - 依赖：CR-18
   - 文件范围：`SVC/src/contract_review/api/routes_feedback.py`、`SVC/src/contract_review/api/routes_reviews.py`（findings 列表）
   - 完成标准：契约测试通过；反馈可覆盖修改

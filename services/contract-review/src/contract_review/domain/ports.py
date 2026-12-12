@@ -12,6 +12,7 @@ from contract_review.domain.models import AuditEvent, Contract, ReviewTask, Task
 if TYPE_CHECKING:
     from contract_review.domain.checklists import Checklist, ChecklistSpec
     from contract_review.domain.findings import Finding
+    from contract_review.domain.results import Feedback, StoredFinding
 
 T = TypeVar("T", bound=BaseModel)
 Message = dict[str, Any]
@@ -239,4 +240,18 @@ class ResultRepo(Protocol):
 
     async def annotated_key(self, tenant_id: UUID, task_id: UUID) -> str | None:
         """批注版 docx 的对象键；没有产物时为 None。"""
+        ...
+
+    async def list_findings(
+        self, tenant_id: UUID, task_id: UUID, risk_level: str | None = None
+    ) -> list[StoredFinding]:
+        """任务的意见（按 sort_order），附最近一次反馈。"""
+        ...
+
+    async def finding_exists(self, tenant_id: UUID, finding_id: UUID) -> bool:
+        """意见是否存在（限定租户）。"""
+        ...
+
+    async def add_feedback(self, tenant_id: UUID, feedback: Feedback) -> None:
+        """追加一条反馈（保留历史，最近一次为当前状态）。"""
         ...

@@ -14,11 +14,13 @@ from contract_review.api.roles import StaffDep
 from contract_review.api.schemas import (
     CreateReviewRequest,
     FindingOut,
+    LawRefOut,
     ReviewTaskOut,
     RiskLevel,
     TaskStats,
 )
 from contract_review.domain.models import ReviewTask
+from contract_review.domain.results import StoredFinding
 
 router = APIRouter(prefix="/api/v1/reviews", tags=["reviews"])
 DOCX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -38,6 +40,27 @@ def task_out(task: ReviewTask) -> ReviewTaskOut:
         error_message=task.error_message,
         created_at=task.created_at,
         finished_at=task.finished_at,
+    )
+
+
+def finding_out(item: StoredFinding) -> FindingOut:
+    """领域意见 → 响应（契约 Finding）。"""
+    f = item.finding
+    return FindingOut(
+        id=str(item.id),
+        source=f.source,
+        checklist_item_id=f.checklist_item_id,
+        verdict=f.verdict,
+        risk_level=f.risk_level,
+        title=f.title,
+        clause_ids=f.clause_ids,
+        quote=f.quote,
+        locator=f.locator,
+        reason=f.reason,
+        suggestion=f.suggestion,
+        law_refs=[LawRefOut(**r.model_dump()) for r in f.law_refs],
+        citation_status=f.citation_status,
+        feedback=item.feedback,
     )
 
 
@@ -81,15 +104,21 @@ async def cancel_review(
 
 
 @router.get(
-    "/{task_id}/findings", response_model=Envelope[list[FindingOut]], summary="审查意见列表"
+    "/{task_id}/findings",
+    response_model=Envelope[list[FindingOut]],
+    summary="审查意见列表",
+    responses={404: {"model": ErrorEnvelope}},
 )
 async def list_findings(
     principal: StaffDep,
+    request: Request,
+    service: ResultServiceDep,
     task_id: Annotated[UUID, Path()],
     risk_level: Annotated[RiskLevel | None, Query()] = None,
-) -> Envelope[list[FindingOut]]:
-    """意见列表（CR-21 实现）。"""
-    raise AppError(NOT_IMPLEMENTED)
+) -> dict[str, Any]:
+    """意见列表（按 sort_order，可按风险等级过滤）。"""
+    items = await service.list_findings(actor_of(principal, request), task_id, risk_level)
+    return ok([finding_out(i).model_dump(mode="json") for i in items])
 
 
 @router.get(

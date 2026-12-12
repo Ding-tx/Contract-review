@@ -128,5 +128,5 @@ class FeedbackRequest(BaseModel):
     """对意见反馈。"""
 
     action: FeedbackAction
-    edited_text: str | None = None
+    edited_text: str | None = Field(None, max_length=5000)
     reason: str | None = Field(None, max_length=500)
