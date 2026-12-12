@@ -495,3 +495,20 @@
 - 完成标准逐条：FakeLLM 单测 ✅ · 真实模型准确率 ≥ 0.92：⏳ 云端环境没有模型端点（规程 §8），已写入待验证清单。有端点后执行 `make eval P=contract-review SUBSET=classify`
 - 新增依赖 / 配置 / 表字段：配置 `CR_PROMPT_VERSIONS`
 - 下一步：CR-11
+
+## 2026-12-12 · CR-11 确定性规则
+- 状态：完成
+- 改动：`domain/findings.py`（`Finding` / `LawRef`，与契约 Finding 字段一致，规则、清单、Agent 共用）；`domain/rules/{__init__,base,amount,dates,parties,required_fields,law_validity}.py`；测试 `tests/unit/test_rules.py`
+- 设计要点：
+  - `RuleContext(blocks, clauses, contract_type)`：每个块归属最深条款，意见的 `clause_ids` 指向款；`quote` 一律是原文逐字片段，供 CR-17 出处校验。
+  - RULE-AMOUNT（高）：大写金额支持 零壹贰…玖 / 拾佰仟 / 万 / 亿（含万亿）/ 元(圆) / 角 / 分 / 整(正)，繁体变体也认；数字金额认 `1,280,000元`、`¥12,000.00`、`12.5万元`、全角数字。同段内大写与紧邻数字金额配对（前 30 字或后 15 字，中间无其他金额），差 ≥ 1 分报高风险。签署区不查。
+  - RULE-DATE（中）：期限起止颠倒、日期不存在（如 2月30日）、签订日晚于期限届满日。认 `2025年7月1日`、`2025-07-01`、`2025/7/1`、`二〇二五年十月十五日`。
+  - RULE-PARTY（高）：首部"甲方（买方）：名称"为准，括号里的别名角色（"卖方（甲方）"）同时登记；比对签署区与正文"甲方（XX公司）"，以及不同角色同名。
+  - RULE-REQUIRED-*（中，missing）：只查通用要素：当事人、争议解决、签署区，有偿合同的价款。专项要素（验收、知识产权、保密等）留给审查清单，避免与清单意见重复。
+  - RULE-LAW-VALIDITY（中）：范围外新增。引用民法典施行时废止的 9 部法律（合同法、担保法、物权法等）即报，对应评测金标准与 UC4 的确定性部分；其他法规的效力由 Agent 经 get_law_validity 判断（CR-16）。
+- 验证：
+  - `make lint` ✅；`make test-fast`：327 passed（新增 49 个）
+  - 24 份评测样例：规则类金标准 7 条全部命中（RULE-AMOUNT 5、RULE-LAW-VALIDITY 2），多报 0 条（已固化为单测）
+- 完成标准逐条：大写金额覆盖 万 / 亿 / 角 / 分 / 整 ✅ · UC3：sales-amount-mismatch.docx 产出 source=rule、RULE-AMOUNT、high 的意见 ✅（规则层单测；端到端 UC3 待 CR-18 组装 workflow 后复验）· 每条规则 ≥ 5 个单测 ✅（金额 8 + 解析 17、日期 6、主体 7、必备要素 5、废止法律 5）
+- 新增依赖 / 配置 / 表字段：无
+- 下一步：CR-12

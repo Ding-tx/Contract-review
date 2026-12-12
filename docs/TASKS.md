@@ -169,7 +169,7 @@
   - 依赖：CR-08
   - 文件范围：`SVC/src/contract_review/domain/classify.py`、`SVC/src/contract_review/prompts/classify.v1.jinja2`
   - 完成标准：FakeLLM 单测；真实模型 classify 准确率 ≥ 0.92（eval 结果写 PROGRESS）
-- [ ] **CR-11 确定性规则**
+- [x] **CR-11 确定性规则**
   - 依赖：CR-08
   - 文件范围：`SVC/src/contract_review/domain/rules/*.py`
   - 参考：docs/design/技术设计.md §3.3
