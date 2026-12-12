@@ -1,8 +1,8 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 1 / M4（导出与接口）第一批完成：CR-20～CR-23 已完成，待 PR 合并；M3（CR-14～CR-19）已合并（PR 11）
-- 下一个任务：CR-24（性能测试），之后 CR-25（前端审查页）、CR-26（交付文档）
+- 当前阶段 / 里程碑：阶段 1 / M4 第二批进行中：CR-24 已完成；M4 第一批（CR-20～CR-23）已合并（PR 12）
+- 下一个任务：CR-25（前端审查页），之后 CR-26（交付文档）
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
   - 待验证：仓库 Dockerfile 原样构建（云端沙箱拉不到 ghcr.io 的 uv 镜像、访问不了 deb.debian.org，只用临时 Dockerfile 验证过，见 CR-01；main CI 不构建应用镜像）。请在你的机器执行 `make up PROFILE=app` 确认
@@ -17,6 +17,7 @@
   - 待验证：审查 workflow 端到端（CR-18）真实模型下的耗时与效果（UC1 / UC7 在真实 worker 上复核：任务执行中 `docker kill` worker 后重启，应从中断节点续跑）
   - 待人工决定（不阻塞）：回调地址是否限制内网（CR-22）。目前 `callback_url` 只校验为 http(s) URL、不跟随重定向，可指向内网地址（SSRF 风险）。可选：加域名 / 网段白名单配置，或只允许公网地址。决定后写入"人工决定"
   - 待人工验收：UC10 日志脱敏（CR-23）在真实容器上复核。`make up PROFILE=app` 跑完 UC1 后执行 `docker compose logs`，确认不含合同正文中任意连续 20 字（自动化测试已覆盖 API 与 worker 进程内日志）
+  - 待人工验收：AC1 性能（CR-24）。在 2×4090 + Qwen3-32B AWQ 环境 `make up PROFILE=app` 后执行 `uv run python scripts/perf_contract.py --password <管理员密码>`（5 个 20 页任务并发），P95 ≤ 300 秒为通过，结果与 GPU 型号写本文件
   - 人工事项（并行，不阻塞）：审核 `evals/contract-review/findings.jsonl` 的 67 条 AI 起草金标准，审核通过的记录把 `reviewed` 改为 `true`（生成器重新生成时会保留）
 - 评测最新结果：segmentation.f1 = 1.000（24 份，2026-12-12，≥ 0.95 ✅）；law_search recall@5 = 0.975、mrr@10 = 0.828（40 条，开发语料，2026-12-12 ✅）；classify 待模型端点；findings / citation 已接入（CR-19），待模型端点
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 8 类均为 2025.06（purchase 原 5 项 + AI 起草）
@@ -697,3 +698,17 @@
 - 开 PR 前自审（日志与审计属数据处理）：异常类型名与栈帧位置不含数据；审计只记 id 与动作；查看审计在读取后提交，不影响返回内容。
 - 新增依赖 / 配置：无
 - 下一步：M4 第一批开 PR；之后 CR-24（性能测试）
+
+## 2026-12-12 · PR 12（M4 第一批）合并
+- PR 12 的 lint / test-fast / contract-test 通过后合并（集成 job 按 CI 配置只在 main 上跑）
+
+## 2026-12-12 · CR-24 性能测试脚本
+- 状态：完成（AC1 正式结论待 2×4090 复测）
+- 改动：`scripts/perf_contract.py`（新增）；`services/contract-review/tests/unit/test_perf_script.py`（新增）
+- 设计要点：评测样例都只有 1～2 页，脚本以 purchase-001.docx 为底稿，在"其他"条款前插入 18 条虚构补充条款并分页（LibreOffice 渲染 20 页，`--save-sample` 可导出查看），"其他"条款顺延编号；每个任务追加随机编号避免上传去重。经 API 登录 → 上传 → 创建任务 → 轮询，耗时从上传开始计到终态；P50 / P95 用最近秩法；任一任务未成功或 P95 > `--p95-limit`（默认 300 秒）退出码为 1。
+- 测试：百分位、样例条款编号与分页数、中文数字、MockTransport 驱动的 5 任务并发流程（样例互不相同）、超时、CLI 导出样例
+- 验证：`make lint` ✅；新增单测 8 passed；本机实跑一次（见下）
+- 当前环境结果：云端沙箱，CPU only，无模型端点，MinerU mock。本机运行中的 app 容器是 2026-12-11 构建的早期镜像（审查节点为空实现，云端拉不到 ghcr.io 无法重建），5 个任务全部 succeeded，P50 = P95 = 2.3 秒，只证明脚本流程可用，不代表真实审查耗时
+- 完成标准逐条：并发 5 个 20 页任务并输出 P50 / P95 ✅ · 当前环境结果写 PROGRESS 并注明环境 ✅ · AC1 正式结论写入待人工验收清单 ✅
+- 新增依赖 / 配置：无（httpx、python-docx 已在 workspace 中）
+- 下一步：CR-25（前端审查页）
