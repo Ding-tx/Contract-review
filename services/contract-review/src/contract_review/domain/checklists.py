@@ -20,6 +20,7 @@ from contract_review.errors import CHECKLIST_INVALID
 _log = get_logger(__name__)
 MAX_YAML_BYTES = 1 << 20
 MAX_REPORTED = 5
+MAX_ITEMS = 200
 _ITEM_ID = re.compile(r"^[A-Z]{2,6}-\d{3}[A-Z]?$")
 
 
@@ -60,7 +61,7 @@ class ChecklistSpec(BaseModel):
 
     contract_type: ContractType
     version: str = Field(min_length=1, max_length=40)
-    items: list[ChecklistItemSpec] = Field(min_length=1)
+    items: list[ChecklistItemSpec] = Field(min_length=1, max_length=MAX_ITEMS)
 
     @field_validator("items")
     @classmethod
@@ -90,6 +91,9 @@ def parse_checklist(text: str | bytes) -> ChecklistSpec:
     if len(text) > MAX_YAML_BYTES:
         raise AppError(CHECKLIST_INVALID, "清单文件超过 1MB")
     try:
+        # 拒绝锚点 / 别名：别名可让很小的文件展开成指数级结构（校验时耗尽 CPU 与内存）
+        if any(isinstance(e, yaml.AliasEvent) for e in yaml.parse(text, Loader=yaml.SafeLoader)):
+            raise AppError(CHECKLIST_INVALID, "清单不支持 YAML 锚点与别名（& / *）")
         raw = yaml.safe_load(text)
     except yaml.YAMLError as exc:
         mark = getattr(exc, "problem_mark", None)

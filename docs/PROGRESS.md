@@ -531,6 +531,7 @@
   - `make test`（本机 infra）：382 passed，覆盖率 98%；清单集成测试 2 个（导入 / 激活 / 重复导入、种子幂等）通过
   - `make seed S=contract-review` 连续执行两次均成功，导入 8 份
 - 完成标准逐条：YAML 导入校验（缺字段报错）✅ · 批量 3 至 5 项一次调用 ✅ · 输出走 Pydantic 校验 ✅ · FakeLLM 单测覆盖 risk / ok / missing / na ✅
+- 开 PR 前自审（导入接口属于数据处理）：租户隔离（查询与 upsert 键都带 tenant_id）、角色（导入仅 legal_lead / admin）、`yaml.safe_load`、1MB 上限 ✅；补充修复：拒绝 YAML 锚点 / 别名（防止指数展开耗尽资源）、清单项上限 200（单独一个 fix commit）。
 - 【人工事项】8 份清单中除原有 5 项外均为 AI 起草的开发用版本（文件头已注明），每类 5 到 6 项，远少于 PRD 的 20 到 40 项。请法务主管提供或审定正式清单，替换后重新 `make seed`。
 - 新增依赖 / 配置 / 表字段：`CR_PROMPT_VERSIONS` 默认值加入 checklist_item；无新依赖
 - 下一步：CR-13（法规库导入）

@@ -116,6 +116,19 @@ def test_invalid_yaml(text: str, expect: str) -> None:
     assert expect in _invalid(text)
 
 
+def test_aliases_rejected() -> None:
+    bomb = "a: &a [x, x]\nb: &b [*a, *a]\nc: &c [*b, *b]\n" + VALID
+    assert "别名" in _invalid(bomb)
+
+
+def test_too_many_items() -> None:
+    items = "".join(
+        f"  - id: PUR-{i:03d}\n    name: n\n    description: d\n    locate_hints: [x]\n"
+        for i in range(201)
+    )
+    assert "items" in _invalid(f'contract_type: purchase\nversion: "1"\nitems:\n{items}')
+
+
 def test_too_large() -> None:
     assert "1MB" in _invalid("#" * ((1 << 20) + 1))
 
