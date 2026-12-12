@@ -1,12 +1,13 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 1 / M1（服务骨架与上传）已完成：CR-01～CR-05 完成，M1 验收通过（上传合同 → MinIO 约定路径有文件 → 任务 pending → worker 执行空节点图 → succeeded）。开发分支 `claude/project-thread-e7iizg`，PR 待 review / 合并
-- 下一个任务：CR-06（M2 解析与结构化）
+- 当前阶段 / 里程碑：阶段 1 / M2（解析与结构化）进行中；M1 已合并（PR 8），main CI 全绿
+- 下一个任务：CR-07
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
-  - 待验证：仓库 Dockerfile 原样构建（云端沙箱拉不到 ghcr.io 的 uv 镜像、也访问不了 deb.debian.org，本地只用临时 Dockerfile 验证过，见 CR-01）。合并后由 main 上 CI 或你的机器执行 `make up PROFILE=app` 确认
-  - 需要你手动改：已有 `.env` 的机器把 `ADP_SERVICE_NAME=` 这一行的行尾注释删掉（见 CR-01"坑"），否则日志里的服务名会变成注释文字
+  - 待验证：仓库 Dockerfile 原样构建（云端沙箱拉不到 ghcr.io 的 uv 镜像、访问不了 deb.debian.org，只用临时 Dockerfile 验证过，见 CR-01；main CI 不构建应用镜像）。请在你的机器执行 `make up PROFILE=app` 确认
+  - 需要你手动改：已有 `.env` 的机器把 `ADP_SERVICE_NAME=` 这一行的行尾注释删掉（见 CR-01"坑"）
+  - 待验证：MinerU real 模式（CR-06）。有 MinerU 服务时核对 `/file_parse` 请求与响应字段，样例存 `services/contract-review/tests/fixtures/mineru/`，记录版本号
 - 评测最新结果：未建立
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 purchase=2025.06
 
@@ -406,3 +407,23 @@
 - M1 验收：能上传合同并在 MinIO 看到文件 ✅，任务进入 pending ✅（并由 worker 跑完）
 - 新增依赖 / 配置 / 表字段：contract-review 新增 `langgraph>=1.2,<1.3`（规范指定 workflow 框架，锁定 1.2.25）；无新配置与表字段
 - 下一步：CR-06
+
+## 2026-12-12 · PR 8（M1）合并后 main CI
+- PR 8 于 2026-12-11 合并（合并提交 6d5c457）。PR 上 CI（提交 8d8efaf）`lint / test-fast / contract-test` ✅；合并后 main 上 CI run 48741293345：`lint / test-fast / contract-test` ✅、`make test（infra）` ✅。
+- 仍待验证：main CI 只起 infra 镜像、不构建应用镜像，仓库 Dockerfile 原样构建仍待你的机器执行 `make up PROFILE=app` 确认（见"当前状态"）。
+
+## 2026-12-12 · CR-06 MinerU 客户端与 mock
+- 状态：完成（real 模式集成待验）
+- 改动：`infra/{mineru_client.py,fake_parser.py,docx_content.py}`、`domain/ports.py`（`Parser` Protocol、`ContentList`）、`scripts/make_fake_parsed.py`；测试 `tests/unit/test_parsers.py`、`tests/conftest.py`（`real_docx` fixture）
+- 设计要点：
+  - `MineruClient.parse`：`POST {CR_MINERU_URL}/file_parse`，multipart 字段 `files`，表单 `lang_list=ch`、`return_content_list=true`（可选 `backend`）；从 `results.<文件名>.content_list` 取结果，字符串或列表都接受，也接受直接返回列表。超时、连接失败、HTTP 错误、响应结构不符都转 30002（422），日志只记状态码 / 异常类型。
+  - `FakeParser`：按文件 sha256 匹配 `evals/contract-review/files/` 中的样例，返回 `<case_id>.parsed.json`；匹配不到时 docx 现场用 python-docx 生成 content_list（compose 镜像里没有评测目录，mock 模式下上传任意 docx 也能跑），pdf 报 30002。`load_case(case_id)` 供评测直接读取。
+  - `docx_to_content_list`：按正文顺序输出 text（标题样式带 `text_level`）、table（`table_body` 为 HTML），并按页加 header / footer / page_number 项，模拟 MinerU 输出中需要 normalize 去除的内容；页码按显式分页符估算，无分页符时每 30 段一页。`read_paragraphs` 返回 python-docx 段落序列（含空段落，保证下标与 `document.paragraphs` 一致），供 CR-07 对齐。
+  - `make_parser(mode, ...)` 按 `CR_MINERU_MODE` 选择实现；接入 workflow 的 parse 节点在 CR-18 组装。
+- 验证：
+  - `make lint` ✅；`make test-fast`：201 passed（新增 14 个）
+  - MockTransport 覆盖：正常（content_list 为 JSON 字符串）、5 类错误（超时、500、结构不符、非 JSON、连接失败）均为 30002
+- 完成标准逐条：1 ✅（`test_fake_parser_returns_fixture_by_content_hash`）2 ✅（单测）/ 集成待验 3 ✅ 4 ✅（`test_make_fake_parsed_script`）
+- 待验证：没有 MinerU 服务。接入时按技术设计 §9 打开部署版本的 `/docs` 核对字段，把真实请求 / 响应样例存到 `services/contract-review/tests/fixtures/mineru/` 并记录版本号（已写入"当前状态"待验证清单）。官方输出格式说明：https://opendatalab.github.io/MinerU/reference/output_files
+- 新增依赖 / 配置 / 表字段：contract-review 新增 `python-docx`（技术设计 §2.1 指定，读 docx 段落 / 生成批注）、`rapidfuzz`（技术设计 §2.1 指定，CR-07 段落对齐用）；无新配置
+- 下一步：CR-07

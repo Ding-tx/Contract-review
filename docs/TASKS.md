@@ -137,7 +137,7 @@
   - 完成标准：创建任务 → worker 执行一个只有空节点的图 → 状态流转到 succeeded；状态查询接口返回 progress
 
 ### M2 解析与结构化（验收：segmentation F1 ≥ 0.95）
-- [ ] **CR-06 MinerU 客户端与 mock**
+- [x] **CR-06 MinerU 客户端与 mock**
   - 依赖：CR-05
   - 文件范围：`SVC/src/contract_review/infra/mineru_client.py`、`SVC/src/contract_review/infra/fake_parser.py`
   - 文件范围补充：`scripts/make_fake_parsed.py`
