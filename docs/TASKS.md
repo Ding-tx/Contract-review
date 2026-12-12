@@ -151,7 +151,7 @@
   - 依赖：CR-06
   - 文件范围：`SVC/src/contract_review/domain/parsing/normalize.py`、`SVC/src/contract_review/domain/parsing/locator.py` 及测试
   - 完成标准：对 3 份样例 docx，Block 对齐到 paragraph_idx 的成功率 ≥ 95%；页眉页脚被去除
-- [ ] **CR-08 条款树切分**
+- [x] **CR-08 条款树切分**
   - 依赖：CR-07
   - 文件范围：`SVC/src/contract_review/domain/parsing/segmenter.py` 及测试
   - 完成标准：覆盖 6 种编号体系的单测；跳号和混用时降级并设置 segment_quality；segmentation 评测 F1 ≥ 0.95
