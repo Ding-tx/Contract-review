@@ -5,10 +5,13 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from adp_core.ids import uuid7
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from contract_review.domain.checklists import ChecklistSpec, parse_checklist
+from contract_review.domain.findings import Finding
 from contract_review.domain.models import AuditEvent, Contract, ReviewTask, TaskStatus
 from contract_review.domain.ports import DuplicateContractError
 from contract_review.infra import orm
@@ -224,3 +227,69 @@ class SqlTaskStateStore:
         if stats is not None:
             values["stats"] = stats
         await self._update(task_id, **values)
+
+
+class SqlReviewStore:
+    """``ReviewStore`` 实现：worker 执行审查时读合同 / 清单、写解析结果与最终意见。"""
+
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        """使用 worker 进程内的 session 工厂；每次调用一个短事务。"""
+        self.session_factory = session_factory
+
+    async def load_contract(self, tenant_id: UUID, contract_id: UUID) -> Contract | None:
+        """读取合同（限定租户）。"""
+        async with self.session_factory() as session:
+            return await SqlContractRepo(session).get(tenant_id, contract_id)
+
+    async def save_parse_result(self, task_id: UUID, parsed_ref: str, segment_quality: str) -> None:
+        """写 parsed_ref 与切分质量。"""
+        async with self.session_factory() as session:
+            await session.execute(
+                update(orm.ReviewTask)
+                .where(orm.ReviewTask.id == task_id)
+                .values(parsed_ref=parsed_ref, segment_quality=segment_quality)
+            )
+            await session.commit()
+
+    async def load_checklist(
+        self, tenant_id: UUID, contract_type: str, version: str | None
+    ) -> ChecklistSpec | None:
+        """指定版本或激活版本的清单。"""
+        stmt = select(orm.Checklist).where(
+            orm.Checklist.tenant_id == tenant_id, orm.Checklist.contract_type == contract_type
+        )
+        stmt = stmt.where(
+            orm.Checklist.version == version if version else orm.Checklist.is_active.is_(True)
+        )
+        async with self.session_factory() as session:
+            row = (await session.execute(stmt.limit(1))).scalar_one_or_none()
+        return None if row is None else parse_checklist(row.source_yaml)
+
+    async def replace_findings(
+        self, tenant_id: UUID, task_id: UUID, findings: list[Finding]
+    ) -> None:
+        """先删后插，同一事务。"""
+        async with self.session_factory() as session:
+            await session.execute(delete(orm.Finding).where(orm.Finding.task_id == task_id))
+            session.add_all(
+                orm.Finding(
+                    id=uuid7(),
+                    tenant_id=tenant_id,
+                    task_id=task_id,
+                    source=f.source,
+                    checklist_item_id=f.checklist_item_id,
+                    verdict=f.verdict,
+                    risk_level=f.risk_level,
+                    title=f.title,
+                    clause_ids=list(f.clause_ids),
+                    quote=f.quote,
+                    locator=f.locator,
+                    reason=f.reason,
+                    suggestion=f.suggestion,
+                    law_refs=[r.model_dump() for r in f.law_refs],
+                    citation_status=f.citation_status,
+                    sort_order=n,
+                )
+                for n, f in enumerate(findings)
+            )
+            await session.commit()

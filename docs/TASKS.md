@@ -204,7 +204,7 @@
   - 依赖：CR-16
   - 文件范围：`SVC/src/contract_review/domain/review/citation.py`、`SVC/src/contract_review/domain/review/aggregate.py`
   - 完成标准：UC5 通过；法规引用不在工具记录中时被移除并标 law_unverified；去重规则单测
-- [ ] **CR-18 workflow 组装与 checkpoint**
+- [x] **CR-18 workflow 组装与 checkpoint**
   - 依赖：CR-11、CR-17
   - 文件范围：`SVC/src/contract_review/domain/review/workflow.py`、`SVC/src/contract_review/workers/tasks.py`
   - 完成标准：完整状态图跑通；PostgresSaver 检查点；UC7 集成测试通过；进度百分比按节点更新

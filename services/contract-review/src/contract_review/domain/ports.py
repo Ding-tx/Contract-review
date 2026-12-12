@@ -10,7 +10,8 @@ from pydantic import BaseModel
 from contract_review.domain.models import AuditEvent, Contract, ReviewTask, TaskStatus
 
 if TYPE_CHECKING:
-    from contract_review.domain.checklists import Checklist
+    from contract_review.domain.checklists import Checklist, ChecklistSpec
+    from contract_review.domain.findings import Finding
 
 T = TypeVar("T", bound=BaseModel)
 Message = dict[str, Any]
@@ -23,6 +24,10 @@ class FileStore(Protocol):
         self, key: str, data: bytes, content_type: str = "application/octet-stream"
     ) -> None:
         """写入对象。"""
+        ...
+
+    async def get(self, key: str) -> bytes:
+        """读取对象。"""
         ...
 
     async def delete(self, key: str) -> None:
@@ -196,4 +201,28 @@ class LawTools(Protocol):
 
     async def get_article(self, law_id: str, article_no: str) -> dict[str, Any]:
         """``get_article`` 的返回；找不到时 ``found`` 为 false。"""
+        ...
+
+
+class ReviewStore(Protocol):
+    """worker 执行审查时的数据读写（不限定请求租户，调用方传入任务的租户）。每次调用自行提交。"""
+
+    async def load_contract(self, tenant_id: UUID, contract_id: UUID) -> Contract | None:
+        """读取任务对应的合同。"""
+        ...
+
+    async def save_parse_result(self, task_id: UUID, parsed_ref: str, segment_quality: str) -> None:
+        """记录解析结果的对象键与切分质量（review_tasks.parsed_ref / segment_quality）。"""
+        ...
+
+    async def load_checklist(
+        self, tenant_id: UUID, contract_type: str, version: str | None
+    ) -> ChecklistSpec | None:
+        """指定版本的清单；``version`` 为空时取该类型的激活版本。没有时返回 None。"""
+        ...
+
+    async def replace_findings(
+        self, tenant_id: UUID, task_id: UUID, findings: list[Finding]
+    ) -> None:
+        """用最终意见整体替换该任务的意见（续跑时幂等），``sort_order`` 按列表顺序。"""
         ...

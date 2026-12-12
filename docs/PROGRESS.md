@@ -617,3 +617,23 @@
 - 完成标准逐条：UC5 通过 ✅（`test_uc5_hallucinated_quote_dropped`：quote 不在原文的意见被丢弃，dropped = 1；写入 stats.citation_dropped 在 CR-18 集成测试中再验证）· 法规引用不在工具记录中时被移除并标 law_unverified ✅ · 去重规则单测 ✅
 - 新增依赖 / 配置：无（rapidfuzz 已在 CR-07 引入）
 - 下一步：CR-18（workflow 组装）
+
+## 2026-12-12 · CR-18 workflow 组装与 checkpoint
+- 状态：完成
+- 改动：
+  - `domain/review/nodes.py`（新增：9 个节点实现与 `ReviewDeps`）、`domain/review/workflow.py`（状态字段、`build_review_graph(checkpointer=…)`）、`domain/review/runner.py`（检查点续跑、stats 写回、结束后删除检查点）
+  - `domain/ports.py`：`FileStore.get`、`ReviewStore` Protocol；`infra/repo_sqlalchemy.py`：`SqlReviewStore`（读合同 / 清单，写 parsed_ref、整体替换 findings）
+  - `infra/checkpoint.py`（AsyncPostgresSaver，独立 psycopg 连接，search_path = lg_checkpoint）；迁移 `0003_langgraph_checkpoints.py`（可 downgrade）
+  - `workers/tasks.py`：按 Settings 装配全部依赖（MinerU / mock、Gateway、MCP 法规客户端、`CR_AGENT_MAX_STEPS`、`CR_AGENT_MAX_ITEMS`），支持测试注入
+  - 文档：技术设计 §3.1 / §3.2 补实现说明，数据模型补 lg_checkpoint 与 content_list.json，工程规范版本表补依赖
+- 设计要点：
+  - 大字段不进检查点：content_list 与 blocks + clauses 存 MinIO（`{tenant}/reviews/{task}/…`），状态只放键；意见按来源分键（出处校验需要整体替换）。
+  - 续跑（UC7）：有检查点就从最近完成的节点继续，不重跑 parse、不重置 started_at；Celery 已配 acks_late + reject_on_worker_lost。
+  - 结束后删除检查点（含条款原文），结果以 findings 表为准；最终意见整体替换写库，续跑幂等。
+  - 失败策略：清单缺失只出规则意见；清单审查全部失败 → 任务失败 20004；单项 Agent 失败保留初审结论。
+- 测试：`tests/unit/test_review_nodes.py`（完整图端到端、用户指定类型跳过识别、无清单、清单全部失败、UC7 内存检查点续跑）；`tests/integration/test_review_integration.py` 改为上传样例 docx（原先上传随机 pdf，在 mock 模式下真实 parse 节点会按设计报 30002，原用例只验证空节点图）并注入 FakeLLM / fake MCP，断言更严格（意见入库、排序、UC5、parsed_ref）；新增 UC7 集成测试（真实 PG 检查点，杀掉后续跑）
+- 验证：`make lint` ✅；`make contract-test` ✅；`make test-fast` ✅；`make test`（本机 infra）：451 passed，覆盖率 98%
+- 完成标准逐条：完整状态图跑通 ✅ · PostgresSaver 检查点 ✅ · UC7 集成测试通过 ✅（`test_uc7_resume_after_worker_killed`：checklist_review 中被杀，重新投递后 parse 调用 0 次、任务成功）· 进度按节点更新 ✅
+- 开 PR 前自审（涉及数据处理）：读合同、清单、写意见都限定租户；日志只有 ID、计数和错误码；检查点含条款原文，任务结束即删除；新增 MinIO 中间文件归入 180 天保留清理范围（已写入数据模型 §5，清理任务属后续任务）。
+- 新增依赖：`langgraph-checkpoint-postgres>=3.2.1,<3.3`（技术设计指定的检查点实现；3.3.0 两天前发布且把 orjson 换成新库 meteorjson，出于供应链谨慎暂不跟进）、`psycopg[binary]>=3.2,<4`（该检查点库的驱动，binary 版免装 libpq）
+- 下一步：CR-19（findings 评测）

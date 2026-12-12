@@ -1,7 +1,8 @@
-"""审查状态图（LangGraph）。
+"""审查状态图（LangGraph，技术设计 §3）。
 
-CR-05 阶段所有节点都是空节点，只为打通"创建任务 → worker 执行图 → 状态流转"；
-各节点在 CR-06 起逐个实现，CR-18 加 PostgresSaver 检查点。
+节点实现见 ``nodes.ReviewNodes``；``build_review_graph`` 缺省为空节点，便于单测图结构。
+检查点：传入 checkpointer（worker 用 PostgresSaver），thread_id = task_id，
+worker 重启后从最近完成的节点续跑（见 runner）。
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ import operator
 from collections.abc import Awaitable
 from typing import Annotated, Any, Protocol, TypedDict
 
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
@@ -17,18 +19,30 @@ from contract_review.domain.models import TaskStatus
 
 
 class ReviewState(TypedDict, total=False):
-    """图状态（技术设计 §3.1；大字段只放 MinIO 引用）。"""
+    """图状态（技术设计 §3.1）。大字段只放对象存储键；意见为可 JSON 序列化的 dict。
+
+    节点按顺序执行，各来源意见分键保存（出处校验需要整体替换，不用累加 reducer）。
+    """
 
     task_id: str
     tenant_id: str
     contract_id: str
     stance: str
-    blocks_ref: str
-    clauses: list[dict[str, Any]]
+    content_ref: str
+    parsed_ref: str
+    segment_quality: str
     contract_type: str
+    classify_source: str
     checklist_version: str
-    findings: Annotated[list[dict[str, Any]], operator.add]
+    rule_findings: list[dict[str, Any]]
+    checklist_findings: list[dict[str, Any]]
     agent_queue: list[str]
+    agent_findings: list[dict[str, Any]]
+    tool_calls: list[dict[str, Any]]
+    verified_findings: list[dict[str, Any]]
+    citation_dropped: int
+    final_count: int
+    stats: dict[str, Any]
     errors: Annotated[list[str], operator.add]
 
 
@@ -63,8 +77,12 @@ def _route_after_select(state: ReviewState) -> str:
     return "agent_review" if state.get("agent_queue") else "verify_citations"
 
 
-def build_review_graph(nodes: dict[str, Node] | None = None) -> CompiledStateGraph[Any]:
-    """组装状态图；``nodes`` 可替换个别节点实现（测试或后续任务注入），缺省为空节点。"""
+def build_review_graph(
+    nodes: dict[str, Node] | None = None,
+    *,
+    checkpointer: BaseCheckpointSaver[Any] | None = None,
+) -> CompiledStateGraph[Any]:
+    """组装状态图；``nodes`` 替换节点实现（缺省为空节点），``checkpointer`` 开启检查点。"""
     impl: dict[str, Node] = {name: _noop for name in NODE_PROGRESS}
     impl.update(nodes or {})
     graph = StateGraph(ReviewState)
@@ -83,4 +101,4 @@ def build_review_graph(nodes: dict[str, Node] | None = None) -> CompiledStateGra
     graph.add_edge("verify_citations", "aggregate")
     graph.add_edge("aggregate", "export")
     graph.add_edge("export", END)
-    return graph.compile()
+    return graph.compile(checkpointer=checkpointer)
