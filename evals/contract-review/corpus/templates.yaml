@@ -1,0 +1,531 @@
+# 虚构合同模板（评测用，全部为虚构内容）。scripts/make_eval_contracts.py 读取本文件与 cases.yaml 生成样例。
+# 每类合同：title、preamble（条款前的段落）、articles（条）；每条有 title 与 paras（款）。
+# variants：植入风险的替换版本。paras: null 表示删除该条（"缺失"类风险）。
+# gold：该风险对应的金标准意见（para 为第几款，1 起；缺失类不填）。占位符 {a} {b} 等见 cases.yaml。
+purchase:
+  title: 采购合同
+  preamble:
+    - "合同编号：{contract_no}"
+    - "甲方（买方）：{a}"
+    - "乙方（卖方）：{b}"
+    - "根据《中华人民共和国民法典》及相关法律法规，甲乙双方经平等协商，就甲方向乙方采购设备事宜达成如下协议。"
+  articles:
+    - key: subject
+      title: 标的物
+      paras:
+        - "乙方向甲方供应{goods}，品名、规格型号、数量及单价以本条所附清单为准。"
+        - "乙方保证所供货物为全新、未使用过的合格产品，并附有出厂合格证明。"
+      table: [["品名", "规格型号", "数量", "单价（元）"], ["{goods}", "XK-200", "{qty}", "{unit_price}"]]
+      variants:
+        spec_missing:
+          paras:
+            - "乙方向甲方供应{goods}，具体规格型号详见附件。"
+            - "乙方保证所供货物为全新、未使用过的合格产品，并附有出厂合格证明。"
+          table: null
+          gold: {checklist_item_id: PUR-003, verdict: risk, risk_level: high, para: 1, note: "规格型号以附件为准但合同未附附件"}
+    - key: price
+      title: 合同价款
+      paras:
+        - "本合同总价为人民币{amount_num}元（大写：{amount_cn}），含税及运输费用。"
+        - "除本合同另有约定外，合同总价不因市场价格波动而调整。"
+      variants:
+        amount_mismatch:
+          paras:
+            - "本合同总价为人民币{amount_num}元（大写：{amount_cn_wrong}），含税及运输费用。"
+            - "除本合同另有约定外，合同总价不因市场价格波动而调整。"
+          gold: {checklist_item_id: RULE-AMOUNT, verdict: risk, risk_level: high, para: 1, note: "小写金额与大写金额不一致"}
+    - key: payment
+      title: 付款方式
+      paras:
+        - "甲方于合同签订后十个工作日内支付合同总价的30%作为预付款。"
+        - "货物验收合格且乙方开具合规发票后，甲方于三十日内支付剩余70%款项。"
+      variants:
+        full_prepay:
+          paras:
+            - "甲方于合同签订后五个工作日内支付合同总价的100%。"
+            - "乙方收到全部款项后安排发货。"
+          gold: {checklist_item_id: PUR-005, verdict: risk, risk_level: high, para: 1, note: "甲方需全额预付，未与验收挂钩，资金风险高"}
+    - key: delivery
+      title: 交付与运输
+      paras:
+        - "乙方应于{deliver_date}前将货物运至甲方指定地点{place}。"
+        - "货物毁损、灭失的风险自货物交付甲方并经签收时起转移至甲方。"
+    - key: acceptance
+      title: 质量标准与验收
+      paras:
+        - "货物质量应符合国家标准及双方确认的技术规格书。"
+        - "甲方应于货物到达后七日内组织验收，验收不合格的，乙方应于十日内免费更换。"
+        - "甲方在验收后一百八十日内发现质量问题的，有权提出质量异议。"
+      variants:
+        missing:
+          paras: null
+          gold: {checklist_item_id: PUR-012, verdict: missing, risk_level: high, note: "缺少质量标准、验收期限及质量异议期"}
+    - key: warranty
+      title: 质量保证
+      paras:
+        - "货物质保期为验收合格之日起二十四个月。"
+        - "质保期内非因甲方原因出现故障的，乙方应在接到通知后四十八小时内响应并免费维修。"
+    - key: breach
+      title: 违约责任
+      paras:
+        - "乙方逾期交货的，每逾期一日按合同总价的万分之五向甲方支付违约金。"
+        - "甲方逾期付款的，每逾期一日按逾期金额的万分之五向乙方支付违约金。"
+      variants:
+        unequal:
+          paras:
+            - "乙方逾期交货的，每逾期一日按合同总价的万分之三向甲方支付违约金。"
+            - "甲方逾期付款的，每逾期一日按逾期金额的千分之五向乙方支付违约金。"
+          gold: {checklist_item_id: PUR-007, verdict: risk, risk_level: high, para: 2, note: "甲方逾期付款违约金为每日千分之五，乙方逾期交货仅每日万分之三，明显不对等"}
+    - key: ip
+      title: 知识产权
+      paras:
+        - "乙方保证所供货物及其内置软件不侵犯任何第三方的知识产权。"
+        - "因侵权引起的索赔由乙方负责处理并承担全部责任。"
+      variants:
+        missing:
+          paras: null
+          gold: {checklist_item_id: PUR-020, verdict: missing, risk_level: medium, note: "标的含内置软件但无知识产权担保条款"}
+    - key: dispute
+      title: 争议解决
+      paras:
+        - "本合同履行中发生争议的，双方应协商解决。"
+        - "协商不成的，任何一方均可向甲方所在地有管辖权的人民法院提起诉讼。"
+      variants:
+        seller_court:
+          paras:
+            - "本合同履行中发生争议的，双方应协商解决。"
+            - "协商不成的，任何一方均可向乙方所在地有管辖权的人民法院提起诉讼。"
+          gold: {checklist_item_id: PUR-015, verdict: risk, risk_level: medium, para: 2, note: "争议解决约定为乙方所在地法院，对甲方不利"}
+        both:
+          paras:
+            - "本合同履行中发生争议的，可提交{city}仲裁委员会仲裁，也可向甲方所在地人民法院起诉。"
+          gold: {checklist_item_id: PUR-015, verdict: risk, risk_level: high, para: 1, note: "仲裁与诉讼并存，仲裁约定可能无效"}
+    - key: misc
+      title: 其他
+      paras:
+        - "本合同自双方签字盖章之日起生效。"
+        - "本合同一式两份，双方各执一份，具有同等法律效力。"
+      variants:
+        old_law:
+          paras:
+            - "本合同依据《中华人民共和国合同法》订立，未尽事宜按该法执行。"
+            - "本合同自双方签字盖章之日起生效，一式两份，双方各执一份。"
+          gold: {checklist_item_id: RULE-LAW-VALIDITY, verdict: risk, risk_level: medium, para: 1, note: "引用已废止的《合同法》，应改为《民法典》"}
+  signature:
+    - "甲方（盖章）："
+    - "法定代表人或授权代表（签字）："
+    - "乙方（盖章）："
+    - "法定代表人或授权代表（签字）："
+    - "签订日期：{sign_date}"
+
+sales:
+  title: 销售合同
+  preamble:
+    - "合同编号：{contract_no}"
+    - "卖方（甲方）：{a}"
+    - "买方（乙方）：{b}"
+    - "经双方友好协商，就甲方向乙方销售产品事宜订立本合同。"
+  articles:
+    - key: product
+      title: 产品与数量
+      paras:
+        - "甲方向乙方销售{goods}共计{qty}套。"
+        - "产品的技术参数以双方签字确认的技术协议为准。"
+    - key: price
+      title: 价格与结算
+      paras:
+        - "合同总金额为人民币{amount_num}元（大写：{amount_cn}）。"
+        - "乙方应于收货后十五日内付清全部货款。"
+      variants:
+        amount_mismatch:
+          paras:
+            - "合同总金额为人民币{amount_num}元（大写：{amount_cn_wrong}）。"
+            - "乙方应于收货后十五日内付清全部货款。"
+          gold: {checklist_item_id: RULE-AMOUNT, verdict: risk, risk_level: high, para: 1, note: "小写金额与大写金额不一致"}
+        long_credit:
+          paras:
+            - "合同总金额为人民币{amount_num}元（大写：{amount_cn}）。"
+            - "乙方应于收货后一百八十日内视资金情况支付货款。"
+          gold: {checklist_item_id: SAL-004, verdict: risk, risk_level: high, para: 2, note: "账期过长且以买方资金情况为付款条件，回款无保障"}
+    - key: delivery
+      title: 交货
+      paras:
+        - "甲方应于{deliver_date}前将产品送达乙方指定地点。"
+        - "乙方应于收货当日签署送货单，签收即视为数量无误。"
+    - key: ownership
+      title: 所有权保留
+      paras:
+        - "乙方付清全部货款前，产品所有权归甲方所有。"
+      variants:
+        missing:
+          paras: null
+          gold: {checklist_item_id: SAL-006, verdict: missing, risk_level: medium, note: "赊销情况下未约定所有权保留"}
+    - key: quality
+      title: 质量异议
+      paras:
+        - "乙方对产品质量有异议的，应于收货后十五日内书面提出，逾期视为质量合格。"
+      variants:
+        unlimited:
+          paras:
+            - "乙方对产品质量有异议的，可随时提出，甲方应无条件退换。"
+          gold: {checklist_item_id: SAL-008, verdict: risk, risk_level: medium, para: 1, note: "质量异议期不受限制且无条件退换，对卖方不利"}
+    - key: breach
+      title: 违约责任
+      paras:
+        - "乙方逾期付款的，每逾期一日按未付金额的万分之五支付违约金。"
+        - "甲方逾期交货的，每逾期一日按未交货部分金额的万分之五支付违约金。"
+      variants:
+        cap_low:
+          paras:
+            - "乙方逾期付款的，违约金总额不超过合同总金额的百分之一。"
+            - "甲方逾期交货的，每逾期一日按未交货部分金额的千分之三支付违约金。"
+          gold: {checklist_item_id: SAL-010, verdict: risk, risk_level: high, para: 1, note: "买方逾期付款违约金上限仅 1%，约束力不足"}
+    - key: dispute
+      title: 争议解决
+      paras:
+        - "因本合同产生的争议，由甲方所在地人民法院管辖。"
+    - key: misc
+      title: 其他约定
+      paras:
+        - "本合同未尽事宜，双方可另行签订补充协议。"
+        - "本合同自双方签字盖章之日起生效。"
+  signature:
+    - "甲方（盖章）："
+    - "乙方（盖章）："
+    - "签订日期：{sign_date}"
+
+tech_service:
+  title: 技术服务合同
+  preamble:
+    - "委托方（甲方）：{a}"
+    - "受托方（乙方）：{b}"
+    - "甲方委托乙方就{project}提供技术服务，双方经协商一致，订立本合同。"
+  articles:
+    - key: scope
+      title: 服务内容
+      paras:
+        - "乙方为甲方提供{project}的需求分析、系统部署及运维支持服务。"
+        - "具体服务范围以双方确认的服务说明书为准。"
+    - key: term
+      title: 服务期限
+      paras:
+        - "服务期限自{start_date}起至{end_date}止。"
+    - key: fee
+      title: 服务费用
+      paras:
+        - "服务费用总计人民币{amount_num}元（大写：{amount_cn}）。"
+        - "甲方按季度支付服务费，每季度结束后十日内支付当季费用。"
+    - key: acceptance
+      title: 验收
+      paras:
+        - "乙方完成阶段性工作后，甲方应于十个工作日内组织验收并出具书面意见。"
+      variants:
+        deemed:
+          paras:
+            - "乙方交付成果后，甲方三日内未提出书面异议的，视为验收合格。"
+          gold: {checklist_item_id: TEC-005, verdict: risk, risk_level: medium, para: 1, note: "默认验收期仅三日，甲方难以完成实质验收"}
+    - key: ip
+      title: 知识产权
+      paras:
+        - "乙方在履行本合同过程中形成的成果，其知识产权归甲方所有。"
+      variants:
+        vendor_owned:
+          paras:
+            - "乙方在履行本合同过程中形成的全部成果，其知识产权归乙方所有，甲方仅享有使用权。"
+          gold: {checklist_item_id: TEC-007, verdict: risk, risk_level: high, para: 1, note: "甲方付费委托形成的成果知识产权归受托方，甲方仅有使用权"}
+    - key: confidential
+      title: 保密
+      paras:
+        - "双方对履行本合同知悉的对方商业秘密负有保密义务，保密期限至合同终止后三年。"
+      variants:
+        missing:
+          paras: null
+          gold: {checklist_item_id: TEC-009, verdict: missing, risk_level: medium, note: "乙方接触甲方系统数据但未约定保密义务"}
+    - key: liability
+      title: 违约责任
+      paras:
+        - "乙方服务不符合约定的，应在甲方要求的期限内免费整改。"
+        - "因乙方原因造成甲方损失的，乙方应予赔偿。"
+      variants:
+        cap:
+          paras:
+            - "乙方服务不符合约定的，应在甲方要求的期限内免费整改。"
+            - "乙方承担的赔偿责任总额以本合同已收取费用的百分之十为限。"
+          gold: {checklist_item_id: TEC-011, verdict: risk, risk_level: medium, para: 2, note: "受托方赔偿上限过低"}
+    - key: dispute
+      title: 争议解决
+      paras:
+        - "争议提交{city}仲裁委员会仲裁，仲裁裁决为终局裁决。"
+  signature:
+    - "甲方（盖章）："
+    - "乙方（盖章）："
+    - "签订日期：{sign_date}"
+
+lease:
+  title: 房屋租赁合同
+  preamble:
+    - "出租方（甲方）：{a}"
+    - "承租方（乙方）：{b}"
+    - "甲方将其合法拥有的房屋出租给乙方使用，双方订立本合同。"
+  articles:
+    - key: premises
+      title: 租赁房屋
+      paras:
+        - "租赁房屋位于{place}，建筑面积{area}平方米，用途为办公。"
+    - key: term
+      title: 租赁期限
+      paras:
+        - "租赁期限自{start_date}起至{end_date}止。"
+        - "租赁期满乙方需续租的，应提前三个月书面通知甲方。"
+    - key: rent
+      title: 租金及支付
+      paras:
+        - "月租金为人民币{rent}元，按季度支付，乙方应于每季度首月五日前支付当季租金。"
+        - "乙方应于签约时支付押金人民币{deposit}元，租赁期满无违约的，甲方无息退还。"
+    - key: repair
+      title: 维修责任
+      paras:
+        - "房屋主体结构及配套设施的维修由甲方负责。"
+        - "因乙方使用不当造成损坏的，由乙方负责修复。"
+      variants:
+        all_tenant:
+          paras:
+            - "租赁期间房屋及设施的全部维修费用由乙方承担。"
+          gold: {checklist_item_id: LEA-006, verdict: risk, risk_level: medium, para: 1, note: "主体结构维修责任也由承租方承担，加重乙方负担"}
+    - key: decoration
+      title: 装修与恢复原状
+      paras:
+        - "乙方经甲方书面同意可对房屋进行装修。"
+        - "租赁期满时，乙方添附的可移动装修物归乙方所有，不可移动部分无偿归甲方，乙方无需恢复原状。"
+      variants:
+        missing:
+          paras: null
+          gold: {checklist_item_id: LEA-010, verdict: missing, risk_level: medium, note: "未约定装修物归属及退租恢复原状标准"}
+    - key: termination
+      title: 合同解除
+      paras:
+        - "乙方逾期支付租金超过三十日的，甲方有权解除合同。"
+        - "甲方未按约定交付房屋或房屋存在严重安全隐患的，乙方有权解除合同。"
+        - "任何一方提前解除合同的，应提前三个月书面通知对方并支付三个月租金作为违约金。"
+      variants:
+        landlord_free:
+          paras:
+            - "乙方逾期支付租金超过三十日的，甲方有权解除合同。"
+            - "甲方未按约定交付房屋的，乙方有权解除合同。"
+            - "甲方可提前七日通知乙方解除合同而无需承担责任，乙方提前解约的应支付六个月租金作为违约金。"
+          gold: {checklist_item_id: LEA-004, verdict: risk, risk_level: high, para: 3, note: "出租方可提前 7 日通知无责解约，承租方无对等权利"}
+    - key: sublease
+      title: 转租
+      paras:
+        - "未经甲方书面同意，乙方不得转租。"
+    - key: dispute
+      title: 争议解决
+      paras:
+        - "因本合同发生争议的，由房屋所在地人民法院管辖。"
+  signature:
+    - "出租方（签章）："
+    - "承租方（签章）："
+    - "签订日期：{sign_date}"
+
+labor_outsourcing:
+  title: 劳务外包合同
+  preamble:
+    - "发包方（甲方）：{a}"
+    - "承包方（乙方）：{b}"
+    - "甲方将{project}相关劳务工作外包给乙方，双方订立本合同。"
+  articles:
+    - key: scope
+      title: 外包内容
+      paras:
+        - "乙方组织人员完成{project}的作业，并对作业成果负责。"
+    - key: personnel
+      title: 人员管理
+      paras:
+        - "乙方派驻人员由乙方招聘、管理并与其签订劳动合同，与甲方不存在劳动关系。"
+        - "乙方应依法为派驻人员缴纳社会保险。"
+      variants:
+        managed_by_client:
+          paras:
+            - "乙方派驻人员的考勤、排班及奖惩由甲方直接管理。"
+            - "乙方应依法为派驻人员缴纳社会保险。"
+          gold: {checklist_item_id: LAB-003, verdict: risk, risk_level: high, para: 1, note: "甲方直接管理外包人员，存在被认定为劳务派遣或事实劳动关系的风险"}
+    - key: fee
+      title: 外包费用
+      paras:
+        - "外包费用总计人民币{amount_num}元（大写：{amount_cn}），按月结算。"
+    - key: safety
+      title: 安全生产
+      paras:
+        - "乙方负责派驻人员的安全教育与劳动保护，发生安全事故由乙方承担责任。"
+      variants:
+        missing:
+          paras: null
+          gold: {checklist_item_id: LAB-006, verdict: missing, risk_level: high, note: "未约定安全生产责任及工伤责任承担"}
+    - key: liability
+      title: 违约责任
+      paras:
+        - "乙方未按约定完成作业的，甲方有权按未完成部分扣减费用。"
+        - "甲方逾期支付费用的，按逾期金额每日万分之五支付违约金。"
+    - key: dispute
+      title: 争议解决
+      paras:
+        - "争议由甲方所在地人民法院管辖。"
+  signature:
+    - "甲方（盖章）："
+    - "乙方（盖章）："
+    - "签订日期：{sign_date}"
+
+nda:
+  title: 保密协议
+  preamble:
+    - "披露方（甲方）：{a}"
+    - "接收方（乙方）：{b}"
+    - "鉴于双方拟就{project}开展合作，为保护保密信息，双方订立本协议。"
+  articles:
+    - key: purpose
+      title: 合作目的
+      paras:
+        - "乙方仅可为评估及开展{project}合作之目的使用保密信息。"
+    - key: definition
+      title: 保密信息
+      paras:
+        - "保密信息指甲方以书面形式披露并标明“保密”字样的技术信息和经营信息。"
+        - "已为公众所知悉、乙方独立开发或从第三方合法取得的信息不属于保密信息。"
+      variants:
+        too_broad:
+          paras:
+            - "保密信息指甲方提供的一切信息，无论其形式及是否标明保密。"
+            - "乙方应对保密信息严格保密。"
+          gold: {checklist_item_id: NDA-003, verdict: risk, risk_level: high, para: 1, note: "保密信息定义为'甲方提供的一切信息'，范围过宽且无除外情形"}
+    - key: obligation
+      title: 保密义务
+      paras:
+        - "乙方应采取不低于保护自身商业秘密的措施保护保密信息。"
+        - "乙方仅可向因合作目的确需知悉的员工披露，并确保其承担同等保密义务。"
+    - key: return
+      title: 资料返还
+      paras:
+        - "合作终止后，乙方应在甲方要求时返还或销毁全部保密信息。"
+    - key: term
+      title: 保密期限
+      paras:
+        - "本协议项下保密义务自签署之日起五年内有效。"
+      variants:
+        perpetual:
+          paras:
+            - "乙方的保密义务永久有效。"
+          gold: {checklist_item_id: NDA-006, verdict: risk, risk_level: medium, para: 1, note: "保密期限为永久"}
+    - key: remedy
+      title: 违约责任
+      paras:
+        - "乙方违反本协议的，应赔偿甲方因此遭受的实际损失。"
+        - "甲方有权要求乙方立即停止违约行为。"
+      variants:
+        huge_penalty:
+          paras:
+            - "乙方违反本协议的，应立即停止违约行为。"
+            - "乙方违反本协议任一条款的，应向甲方支付违约金人民币五百万元。"
+          gold: {checklist_item_id: NDA-009, verdict: risk, risk_level: high, para: 2, note: "违约金固定 500 万元，与合作规模明显不相称"}
+    - key: dispute
+      title: 法律适用与争议解决
+      paras:
+        - "本协议适用中华人民共和国法律，争议由被告所在地人民法院管辖。"
+  signature:
+    - "甲方（盖章）："
+    - "乙方（盖章）："
+    - "签订日期：{sign_date}"
+
+loan_guarantee:
+  title: 借款及保证合同
+  preamble:
+    - "出借人（甲方）：{a}"
+    - "借款人（乙方）：{b}"
+    - "保证人（丙方）：{c}"
+    - "乙方因经营需要向甲方借款，丙方自愿提供保证担保，三方订立本合同。"
+  articles:
+    - key: amount
+      title: 借款金额
+      paras:
+        - "借款金额为人民币{amount_num}元（大写：{amount_cn}）。"
+      variants:
+        amount_mismatch:
+          paras:
+            - "借款金额为人民币{amount_num}元（大写：{amount_cn_wrong}）。"
+          gold: {checklist_item_id: RULE-AMOUNT, verdict: risk, risk_level: high, para: 1, note: "小写金额与大写金额不一致"}
+    - key: term
+      title: 借款期限
+      paras:
+        - "借款期限自{start_date}起至{end_date}止。"
+    - key: interest
+      title: 利息
+      paras:
+        - "借款年利率为百分之六，按季付息，到期还本。"
+      variants:
+        usury:
+          paras:
+            - "借款月利率为百分之三，利息在出借时从本金中预先扣除。"
+          gold: {checklist_item_id: LOA-004, verdict: risk, risk_level: high, para: 1, note: "年化利率 36% 超过司法保护上限，且预扣利息"}
+    - key: guarantee
+      title: 保证
+      paras:
+        - "丙方对乙方在本合同项下的全部债务承担连带责任保证。"
+        - "保证期间为主债务履行期限届满之日起三年。"
+      variants:
+        no_period:
+          paras:
+            - "丙方对乙方在本合同项下的全部债务承担保证责任。"
+          gold: {checklist_item_id: LOA-007, verdict: risk, risk_level: medium, para: 1, note: "未明确保证方式与保证期间，按法律推定为一般保证且期间仅六个月"}
+    - key: default
+      title: 违约责任
+      paras:
+        - "乙方逾期还款的，应按借款年利率加收百分之五十支付逾期利息。"
+    - key: dispute
+      title: 争议解决
+      paras:
+        - "争议由甲方所在地人民法院管辖。"
+  signature:
+    - "甲方（签字）："
+    - "乙方（盖章）："
+    - "丙方（盖章）："
+    - "签订日期：{sign_date}"
+
+other:
+  title: 场地合作协议
+  preamble:
+    - "甲方：{a}"
+    - "乙方：{b}"
+    - "双方就在{place}联合举办{project}活动的场地合作事宜达成如下协议。"
+  articles:
+    - key: content
+      title: 合作内容
+      paras:
+        - "甲方提供活动场地及基础设施，乙方负责活动策划与执行。"
+    - key: period
+      title: 合作期间
+      paras:
+        - "合作期间为{start_date}至{end_date}。"
+    - key: fee
+      title: 费用分担
+      paras:
+        - "场地使用费人民币{amount_num}元（大写：{amount_cn}）由乙方承担。"
+        - "活动产生的水电费用由双方各承担一半。"
+    - key: safety
+      title: 安全责任
+      paras:
+        - "乙方负责活动现场的安全管理，并为参与人员购买保险。"
+      variants:
+        missing:
+          paras: null
+          gold: {checklist_item_id: OTH-004, verdict: missing, risk_level: high, note: "大型活动未约定安全管理责任及保险"}
+    - key: termination
+      title: 协议终止
+      paras:
+        - "因不可抗力导致活动无法举办的，双方互不承担违约责任。"
+    - key: dispute
+      title: 争议解决
+      paras:
+        - "争议由双方协商解决，协商不成的向场地所在地人民法院起诉。"
+  signature:
+    - "甲方（盖章）："
+    - "乙方（盖章）："
+    - "签订日期：{sign_date}"

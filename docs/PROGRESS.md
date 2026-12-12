@@ -427,3 +427,19 @@
 - 待验证：没有 MinerU 服务。接入时按技术设计 §9 打开部署版本的 `/docs` 核对字段，把真实请求 / 响应样例存到 `services/contract-review/tests/fixtures/mineru/` 并记录版本号（已写入"当前状态"待验证清单）。官方输出格式说明：https://opendatalab.github.io/MinerU/reference/output_files
 - 新增依赖 / 配置 / 表字段：contract-review 新增 `python-docx`（技术设计 §2.1 指定，读 docx 段落 / 生成批注）、`rapidfuzz`（技术设计 §2.1 指定，CR-07 段落对齐用）；无新配置
 - 下一步：CR-07
+
+## 2026-12-12 · CR-07 normalize 与 docx 段落对齐
+- 状态：完成
+- 改动：`domain/parsing/{models.py,normalize.py,locator.py}`；测试 `tests/unit/{test_normalize_locator.py,test_sample_alignment.py}`；范围外（提前做 CR-09 的样例生成，因为本任务完成标准需要 3 份样例 docx）：`scripts/make_eval_contracts.py`、`evals/contract-review/corpus/{templates.yaml,cases.yaml}`、`evals/contract-review/files/`（24 份虚构合同及 parsed.json）、重写 `segmentation.jsonl` / `classify.jsonl` / `findings.jsonl`（数据集标注细节见 CR-09）
+- 设计要点：
+  - `Block` / `SourceRef` / `ClauseNode` 按技术设计 §2.1、§2.2 定义（pydantic）。
+  - `normalize(content_list)`（pdf 主路径）：丢弃 header / footer / page_number / image 等类型；再识别未标注的页眉页脚：只看每页最前、最后 2 个文本项，在 ≥ 2 页且 ≥ 50% 页面重复出现的短文本（≤ 40 字；含"页"的文本忽略数字比较）视为页眉页脚，避免误删正文中重复的"甲方："；页码样式（第 X 页 / - 3 - / 3/10 / Page 2）直接丢弃。`text_level` → title，表格 HTML 转制表符文本，签署区（甲方（盖章）、日期：）→ signature，列表 → list_item。
+  - `build_docx_blocks(paragraphs, content_list)`（ADR-CR-003）：以 python-docx 非空段落为主序列，MinerU 文本块按 NFKC + 去空白后的 rapidfuzz 相似度在单调窗口（8 段）内对齐，阈值 85；MinerU 拆开的段落按包含关系匹配（短于 6 字的碎片只认精确包含）。对齐率 ≥ 95% 时按位置插入 MinerU 识别的表格，否则只用 docx 段落。段落块带 `paragraph_idx`（`document.paragraphs` 下标），表格块带 `table_idx`。
+  - 样例生成器：8 类合同模板 × 每类 3 份 = 24 份，覆盖 6 种编号体系（第一条 / 第一条+（一） / 第1条+1） / 1.+1.1 / 一、+（一） / 第一章+第一条），18 份 docx、6 份 pdf（其中 2 份为栅格化的扫描件）。docx 的 parsed.json 加入 MinerU 式噪声（拆段、全半角标点、丢空格）；pdf 的 parsed.json 每页带页眉、页脚、页码，扫描件的页眉页脚不标类型，用来检验启发式去除。
+- 验证：
+  - `make lint` ✅；`make test-fast`：218 passed（新增 17 个）
+  - 完成标准：3 份样例 docx（purchase-001、nda-001、sales-amount-mismatch）对齐率均为 1.000（≥ 0.95），且块数与生成器给出的块序列一致、不含页眉页脚 / 页码；4 份 pdf 样例（含 2 份扫描件）normalize 后块数与金标准一致（页眉页脚、页码全部去除）。全部 24 份抽查：块数全部一致，docx 对齐率最低 1.000（修复短碎片匹配前 labor_outsourcing-001 为 0.950，原因是"按月结算。"5 字碎片被排除在包含匹配之外）
+- 完成标准逐条：对齐成功率 ≥ 95% ✅ · 页眉页脚被去除 ✅
+- 坑：YAML 1.1 把键 `no` 解析成布尔值 False，占位符改名 `contract_no`。
+- 新增依赖 / 配置 / 表字段：无（生成器使用已有的 python-docx、pyyaml；本机工具 soffice、pdftoppm、pdfunite 只在重新生成 pdf 时需要）
+- 下一步：CR-08

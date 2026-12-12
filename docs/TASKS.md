@@ -147,7 +147,7 @@
     2. real 模式按技术设计 §9 调用；没有 MinerU 服务时 real 模式只写单测（用 httpx MockTransport），集成验证写入待验证清单
     3. 超时与错误转 30002
     4. `make_fake_parsed.py` 能从 docx 生成 content_list 格式的 parsed.json
-- [ ] **CR-07 normalize 与 docx 段落对齐**
+- [x] **CR-07 normalize 与 docx 段落对齐**
   - 依赖：CR-06
   - 文件范围：`SVC/src/contract_review/domain/parsing/normalize.py`、`SVC/src/contract_review/domain/parsing/locator.py` 及测试
   - 完成标准：对 3 份样例 docx，Block 对齐到 paragraph_idx 的成功率 ≥ 95%；页眉页脚被去除
