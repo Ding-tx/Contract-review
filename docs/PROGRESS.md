@@ -590,3 +590,17 @@
 - 完成标准逐条：strict=True ✅ · 4 个工具与 Schema 一致 ✅ · Bearer 鉴权 ✅ · 审计日志 ✅ · UC9 的 MCP Inspector 步骤写入待人工验收清单 ✅
 - 新增依赖 / 配置 / 表字段：`law_kb.laws.replaced_by`（迁移 0002）；无新依赖
 - 下一步：CR-16（单点审查 Agent）
+
+## 2026-12-12 · CR-16 单点审查 Agent
+- 状态：完成
+- 改动：`domain/review/agent.py`（`ReviewAgent`、`AgentStep`、`AgentConclusion`、`ToolCallRecord`、`AgentRun`）；`domain/ports.py` 新增 `LawTools` Protocol 与 `LawToolError`；`infra/mcp_law_client.py`（`McpLawClient`）；`prompts/agent_system.v1.jinja2`；`settings.py` 与 `.env.example` 的 `CR_PROMPT_VERSIONS` 默认值加入 agent_system；测试 `tests/unit/test_agent.py`；技术设计 §3.5 补实现说明
+- 设计要点：
+  - 自建循环、每步结构化 JSON（不依赖原生 tool calling），每步都走 Gateway 的 Schema 校验与重试；最多 6 次工具调用，用完后要求直接给出当前最佳结论。
+  - 5 个工具：search_law / get_article（MCP）、get_clause / search_contract（本合同，按字二元组重合打分）/ get_standard_clause（标准条款库未建，未配置时返回未找到）。
+  - 工具调用记录（含工具返回的法条）保存在 `AgentRun.tool_calls`，CR-18 存入 workflow 状态；结论里的法规标题与效力以工具结果为准，未出现过的标"未核验"交给 CR-17。
+  - 法规工具失败（含超时）不中断：告诉模型工具不可用、不要编造法条；参数错误回给模型；模型失败时不产出意见（workflow 保留清单结论）。
+  - 日志只记清单项 ID、工具名序列、调用次数，不记参数与结果（可能含合同内容）。
+- 验证：`make lint` ✅；`make test-fast` ✅（418 passed）；新增单测 8 个：检索 → 取法条 → 结论、步数耗尽、法规工具不可用、本地工具与参数错误、模型失败、Schema 校验、MCP 客户端映射与错误转换
+- 完成标准逐条：最多 6 步 ✅ · 工具调用记录保存到状态 ✅（`AgentRun.tool_calls`，CR-18 写入 ReviewState）· fake MCP client 单测覆盖"检索→取法条→给结论"✅ 与"步数耗尽"✅
+- 新增依赖 / 配置：无新依赖；`CR_PROMPT_VERSIONS` 默认值加 `agent_system`
+- 下一步：CR-17（出处校验与汇总）

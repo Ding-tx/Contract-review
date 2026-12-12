@@ -178,3 +178,22 @@ class ChecklistRepo(Protocol):
     async def get_active(self, tenant_id: UUID, contract_type: str) -> Checklist | None:
         """某类型当前激活的清单。"""
         ...
+
+
+class LawToolError(Exception):
+    """法规检索工具调用失败（连接、超时或工具返回错误）；message 不含合同内容。"""
+
+
+class LawTools(Protocol):
+    """法规检索 MCP 工具（infra.mcp_law_client 基于 adp_mcp_kit.McpClient 实现）。
+
+    失败一律抛 ``LawToolError``，由单点审查 Agent 告诉模型"工具不可用"后继续。
+    """
+
+    async def search_law(self, query: str, top_k: int = 5) -> list[dict[str, Any]]:
+        """``search_law`` 的 results（契约 mcp-law-search.tools.json）。"""
+        ...
+
+    async def get_article(self, law_id: str, article_no: str) -> dict[str, Any]:
+        """``get_article`` 的返回；找不到时 ``found`` 为 false。"""
+        ...

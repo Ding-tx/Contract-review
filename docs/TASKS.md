@@ -195,7 +195,7 @@
   - 文件范围：`services/mcp-law-search/src/mcp_law_search/{server.py,tools.py,main.py}`
   - 参考：`contracts/mcp-law-search/mcp-law-search.tools.json`、docs/design/技术设计.md §5
   - 完成标准：strict 改回 True；4 个工具与 Schema 一致（`make contract-test`）；Bearer 鉴权；审计日志；UC9 的 MCP Inspector 步骤写入待人工验收清单
-- [ ] **CR-16 单点审查 Agent**
+- [x] **CR-16 单点审查 Agent**
   - 依赖：CR-12、CR-15
   - 文件范围：`SVC/src/contract_review/domain/review/agent.py`、`SVC/src/contract_review/infra/mcp_law_client.py`、`SVC/src/contract_review/prompts/agent_system.v1.jinja2`
   - 参考：docs/design/技术设计.md §3.5

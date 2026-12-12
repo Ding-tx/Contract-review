@@ -39,7 +39,7 @@ class Settings(BaseServiceSettings):
     agent_max_items: int = Field(8, description="单个任务送 Agent 深审的清单项上限")
     retention_days: int = Field(180, description="合同与结果保留天数")
     prompt_versions: dict[str, str] = Field(
-        default_factory=lambda: {"classify": "v1", "checklist_item": "v1"},
+        default_factory=lambda: {"classify": "v1", "checklist_item": "v1", "agent_system": "v1"},
         description="Prompt 名 → 使用中的版本（JSON）；未列出的用 v1",
     )
     callback_secret: SecretStr = Field(
