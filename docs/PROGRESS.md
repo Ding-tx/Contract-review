@@ -749,3 +749,7 @@
 - 完成标准逐条：部署 ✅ · 法规库更新 ✅ · 清单更新 ✅ · 常见故障处理 ✅
 - 新增依赖 / 配置：无
 - 下一步：M4 第二批开 PR
+
+## 2026-12-12 · M4 第二批收尾验证
+- `make lint` ✅；`make contract-test` ✅；`make test`（含集成）492 passed、2 skipped ✅；web：build / lint / test / check:api ✅
+- 修复：UC10 测试用 capfd 采集日志，结束后 structlog 仍绑定在已关闭的流上，排在它后面、且在 create_app 之前写日志的集成测试报 "I/O operation on closed file"（单独跑不出现）。`tests/conftest.py` 加 autouse fixture，每个测试开始时把日志重新指向当前 stdout
