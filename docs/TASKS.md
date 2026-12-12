@@ -178,7 +178,7 @@
   - 依赖：CR-10
   - 文件范围：`SVC/src/contract_review/api/routes_checklists.py`、`SVC/src/contract_review/domain/review/checklist_runner.py`、`SVC/src/contract_review/prompts/checklist_item.v1.jinja2`、`deploy/seed/contract-review/checklists/`
   - 完成标准：YAML 导入校验（缺字段报错）；批量 3–5 项一次调用；输出走 Pydantic 校验；FakeLLM 单测覆盖 risk/ok/missing/na 四种结论
-- [ ] **CR-13 法规库导入（mcp-law-search 数据部分）**
+- [x] **CR-13 法规库导入（mcp-law-search 数据部分）**（完整法规文本待人工放入）
   - 依赖：阶段 0
   - 文件范围：`services/mcp-law-search/`（骨架、migrate.py、migrations/、index/）、`deploy/seed/law-kb/`
   - 参考：`deploy/seed/law-kb/README.md`、docs/design/数据模型.md §3

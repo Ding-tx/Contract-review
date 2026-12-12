@@ -535,3 +535,21 @@
 - 【人工事项】8 份清单中除原有 5 项外均为 AI 起草的开发用版本（文件头已注明），每类 5 到 6 项，远少于 PRD 的 20 到 40 项。请法务主管提供或审定正式清单，替换后重新 `make seed`。
 - 新增依赖 / 配置 / 表字段：`CR_PROMPT_VERSIONS` 默认值加入 checklist_item；无新依赖
 - 下一步：CR-13（法规库导入）
+
+## 2026-12-12 · CR-13 法规库导入（mcp-law-search 数据部分）
+- 状态：完成（用 fixture 完成；完整法规文本待人工放入，见待验证清单）
+- 改动：`services/mcp-law-search/`：`alembic.ini`、`migrations/{env.py,script.py.mako,versions/0001_law_kb.py}`、`migrate.py`（原为空操作，改为 alembic upgrade）、`index/{splitter,tokens,importer}.py`、`seed.py`、`settings.py`（`law_version_tag`，已同步 `.env.example` 的 `MCPLAW_LAW_VERSION_TAG`）；`deploy/seed/law-kb/{seed.py,laws/_fixture_*.md,README.md}`；测试 `tests/unit/test_law_splitter.py`、`tests/integration/test_law_import_integration.py`；`test_skeleton.py` 中"迁移为空操作"的用例随行为变化改为检查迁移配置
+- 设计要点：
+  - 表结构按数据模型 §3：`law_kb.laws`、`law_kb.articles`（`tsv tsvector` + GIN，`embedding vector(1024)` + HNSW cosine）；validity 加 CHECK 约束；版本表放 law_kb；downgrade 删表、保留共用的 vector 扩展。
+  - 切分：frontmatter 元数据 + `# 法规全称`；编 / 分编 / 章 / 节组成 `chapter_path`；"第X条之一" → `article_no` "133-1"；条号重复、内容为空、缺字段都报错。
+  - tsv：jieba 搜索引擎模式分词、去标点，空格连接后 `to_tsvector('simple', …)`（技术设计 §5"jieba 预分词"）。
+  - 幂等：laws 按 law_id upsert，articles 按 (law_id, article_no) upsert；内容未变保留原向量，变化则置空重算；文件中删掉的条文同步删除。tsv 先提交，embedding 分批生成、每批提交；没有 embed 端点或调用失败（20004 等）时只记数、不中断，下次导入补生成。
+- 验证：
+  - `make lint` ✅；`make test`（本机 infra）：407 passed，覆盖率 98%（新增单测 22 个、集成测试 3 个：导入幂等与向量、embed 失败保留 tsv、downgrade / upgrade）
+  - 本机 `python -m mcp_law_search.migrate` + `make seed S=law-kb` 连续两次：法规 2 部、条文 11 条，结果一致（本机 .env 的 embed 端点是占位地址，向量未生成，按设计降级）
+- 完成标准逐条：
+  1. law_kb 迁移 ✅；`make seed S=law-kb` 幂等导入 ✅
+  2. 按条切分（含"第X条之一"）✅、生成 tsv ✅ 与 embedding ✅（FakeLLM 1024 维验证；真实 bge-m3 待端点）
+  3. 无法获取完整法规文本：云端网络不允许访问国家法律法规数据库，按 README 用 fixture 完成，待放入的文件已写入 README 与待验证清单 ✅
+- 新增依赖：jieba 0.42.1（mcp-law-search，法规 BM25 预分词，已在 01-架构总览 依赖表中；无类型标注，mypy 中与 celery 一样 ignore_missing_imports）；alembic（mcp-law-search 迁移，与 contract-review 同版本线）
+- 下一步：CR-14（混合检索）

@@ -26,6 +26,9 @@ class Settings(BaseServiceSettings):
     )
     top_k_max: int = Field(20, description="search_law 的 top_k 上限")
     rerank_enabled: bool = Field(True, description="检索结果是否经 rerank 模型重排")
+    law_version_tag: str = Field(
+        "dev", description="法规库批次标记（写入 laws.version_tag），如 2025Q2"
+    )
 
     @property
     def service(self) -> str:

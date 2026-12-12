@@ -41,8 +41,10 @@ async def test_healthz_readyz_and_mcp_requires_token() -> None:
     assert unauth.status_code == 401
 
 
-def test_migrate_is_noop() -> None:
-    assert migrate.main() == 0
+def test_migrate_config_points_to_service_migrations() -> None:
+    cfg = migrate.alembic_config("postgresql+asyncpg://u:p@h/db")
+    assert cfg.get_main_option("script_location", "").endswith("mcp-law-search/migrations")
+    assert cfg.get_main_option("sqlalchemy.url") == "postgresql+asyncpg://u:p@h/db"
 
 
 async def test_placeholder_tools_match_contract_and_return_not_implemented() -> None:
