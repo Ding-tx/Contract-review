@@ -604,3 +604,16 @@
 - 完成标准逐条：最多 6 步 ✅ · 工具调用记录保存到状态 ✅（`AgentRun.tool_calls`，CR-18 写入 ReviewState）· fake MCP client 单测覆盖"检索→取法条→给结论"✅ 与"步数耗尽"✅
 - 新增依赖 / 配置：无新依赖；`CR_PROMPT_VERSIONS` 默认值加 `agent_system`
 - 下一步：CR-17（出处校验与汇总）
+
+## 2026-12-12 · CR-17 出处校验与汇总
+- 状态：完成
+- 改动：`domain/review/citation.py`（`ContractText`、`verify_citations`、`check_quote`）、`domain/review/aggregate.py`（`dedupe`、`aggregate`）；测试 `tests/unit/test_citation_aggregate.py`；技术设计 §3.6 补实现说明
+- 设计要点：
+  - 原文引用：NFKC + 去空白 + 小写后，按"所引条款精确 → 全文精确 → 条款模糊 → 全文模糊"查找；命中后 quote 一律换成原文实际文本，模糊阈值 90（rapidfuzz `partial_ratio_alignment`），不足 6 字只认精确；都找不到丢弃并计 `citation_dropped`。
+  - 法规引用：不在本任务工具记录中的删除，意见标 `law_unverified`。
+  - 汇总：只输出 risk / missing；Agent 结论覆盖同项清单初审；同问题同位置去重（取高风险，同级 agent > checklist > rule），条款 / 法规并集；按等级、条款顺序排序；stats 与契约一致。
+  - 日志只记来源与清单项 ID，不记 quote。
+- 验证：`make lint` ✅；`make test-fast` ✅（429 passed）；新增单测 11 个
+- 完成标准逐条：UC5 通过 ✅（`test_uc5_hallucinated_quote_dropped`：quote 不在原文的意见被丢弃，dropped = 1；写入 stats.citation_dropped 在 CR-18 集成测试中再验证）· 法规引用不在工具记录中时被移除并标 law_unverified ✅ · 去重规则单测 ✅
+- 新增依赖 / 配置：无（rapidfuzz 已在 CR-07 引入）
+- 下一步：CR-18（workflow 组装）

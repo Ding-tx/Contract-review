@@ -200,7 +200,7 @@
   - 文件范围：`SVC/src/contract_review/domain/review/agent.py`、`SVC/src/contract_review/infra/mcp_law_client.py`、`SVC/src/contract_review/prompts/agent_system.v1.jinja2`
   - 参考：docs/design/技术设计.md §3.5
   - 完成标准：最多 6 步；工具调用记录保存到状态；用 fake MCP client 的单测覆盖"检索→取法条→给结论"路径和"步数耗尽"路径
-- [ ] **CR-17 出处校验与汇总**
+- [x] **CR-17 出处校验与汇总**
   - 依赖：CR-16
   - 文件范围：`SVC/src/contract_review/domain/review/citation.py`、`SVC/src/contract_review/domain/review/aggregate.py`
   - 完成标准：UC5 通过；法规引用不在工具记录中时被移除并标 law_unverified；去重规则单测
