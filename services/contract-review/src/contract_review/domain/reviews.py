@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from adp_core.errors import INTERNAL_ERROR, NOT_FOUND, AppError
+from adp_core.errors import INTERNAL_ERROR, NOT_FOUND, STATE_CONFLICT, AppError
 from adp_core.ids import uuid7
 from adp_core.logging import get_logger, get_trace_id
 
-from contract_review.domain.models import Actor, AuditEvent, ReviewTask
+from contract_review.domain.models import TERMINAL_STATUSES, Actor, AuditEvent, ReviewTask
 from contract_review.domain.ports import AuditLog, ContractRepo, TaskQueue, TaskRepo, UnitOfWork
 
 _log = get_logger(__name__)
@@ -80,3 +80,31 @@ class ReviewService:
         if task is None:
             raise AppError(NOT_FOUND, "任务不存在")
         return task
+
+    async def cancel(self, actor: Actor, task_id: UUID) -> ReviewTask:
+        """取消未结束的任务（worker 在下一个节点边界停止）。
+
+        已取消的再次取消直接返回（幂等）；已成功或失败的返回 409（10005）。
+        """
+        task = await self.get(actor, task_id)
+        if task.status == "cancelled":
+            return task
+        if task.status in TERMINAL_STATUSES or not await self.tasks.cancel(
+            actor.tenant_id, task_id
+        ):
+            current = await self.get(actor, task_id)
+            if current.status == "cancelled":
+                return current
+            raise AppError(STATE_CONFLICT, "任务已结束，不能取消")
+        await self.audit.record(
+            AuditEvent(
+                tenant_id=actor.tenant_id,
+                action="cancel_review",
+                user_id=actor.user_id,
+                target_id=task_id,
+                ip=actor.ip,
+            )
+        )
+        await self.uow.commit()
+        _log.info("review_cancelled", task_id=str(task_id))
+        return await self.get(actor, task_id)

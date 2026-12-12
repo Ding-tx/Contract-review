@@ -174,6 +174,9 @@ class Tasks:
     async def fail(self, task_id: uuid.UUID, error_code: int, error_message: str) -> None:
         raise NotImplementedError
 
+    async def cancel(self, tenant_id: uuid.UUID, task_id: uuid.UUID) -> bool:
+        raise NotImplementedError
+
 
 class Results:
     def __init__(self, key: str | None) -> None:

@@ -673,3 +673,14 @@
 - 完成标准逐条：契约测试通过 ✅ · 反馈可覆盖修改 ✅
 - 新增依赖 / 配置 / 表字段：无
 - 下一步：CR-22（回调与取消）
+
+## 2026-12-12 · CR-22 回调与取消
+- 状态：完成
+- 改动：契约先改（`callback_url` 说明；cancel 补说明与 404 / 409；新增 `ReviewCallback` 回调体）；`api/schemas.py`（`callback_url` 校验为 http(s) URL）；`domain/ports.py`（`TaskRepo.cancel`、`CallbackNotifier`）；`domain/reviews.py`（`ReviewService.cancel`）；`domain/review/runner.py`（节点边界检查取消、结束后回调）；`infra/callback.py`（新增 `HttpCallbackNotifier`）；`infra/repo_sqlalchemy.py`（`SqlTaskRepo.cancel` 条件更新；`SqlTaskStateStore` 写状态加"非终态"条件）；`workers/tasks.py` 注入回调；`api/routes_reviews.py` 取消接口；技术设计 §6
+- 设计要点：见技术设计 §6"实现"。取消与 worker 写状态都用条件更新，避免竞态下互相覆盖；回调至少一次，接收方按 task_id 幂等。
+- 测试：`tests/unit/test_review_workflow.py` 新增取消服务（各非终态可取消、重复取消幂等、终态 409、跨租户 404）、取消接口、执行器在下一个节点边界停止且不覆盖 cancelled、结束后回调一次且重复投递不再回调、排队中取消也回调、签名针对原始 body 可验证、失败重试 3 次（1 / 2 / 4 秒）、不跟随重定向；`test_review_integration` 新增 UC8（真实 PG + MinIO 跑完整流程，回调 1 次且签名可验证）与执行中取消（经 API 取消后后续节点不执行、状态保持 cancelled、审计 1 条、检查点已删）
+- 验证：`make lint` ✅；`make contract-test` ✅；`make test-fast` ✅（461 passed）；review 集成测试 4 passed
+- 完成标准逐条：UC8 通过 ✅ · 取消后 worker 在下一个节点边界停止 ✅
+- 开 PR 前自审（回调是对外请求，涉及安全）：签名针对实际发送的字节；不跟随重定向；超时 10 秒；日志不记 URL 路径与回调体；回调体只含状态与统计，不含合同内容。遗留风险：`callback_url` 可指向内网地址（SSRF），已写入"待人工决定"
+- 新增依赖 / 配置：无（httpx 已是依赖；`CR_CALLBACK_SECRET` 已在 `.env.example`）
+- 下一步：CR-23（日志脱敏与审计验收）

@@ -4,7 +4,6 @@ from typing import Annotated, Any
 from urllib.parse import quote
 from uuid import UUID
 
-from adp_core.errors import NOT_IMPLEMENTED, AppError
 from adp_core.fastapi import Envelope, ErrorEnvelope, ok
 from fastapi import APIRouter, Path, Query, Request
 from fastapi.responses import Response
@@ -95,12 +94,21 @@ async def get_review(
     return ok(task_out(task).model_dump(mode="json"))
 
 
-@router.post("/{task_id}/cancel", response_model=Envelope[ReviewTaskOut], summary="取消任务")
+@router.post(
+    "/{task_id}/cancel",
+    response_model=Envelope[ReviewTaskOut],
+    summary="取消任务",
+    responses={404: {"model": ErrorEnvelope}, 409: {"model": ErrorEnvelope}},
+)
 async def cancel_review(
-    principal: StaffDep, task_id: Annotated[UUID, Path()]
-) -> Envelope[ReviewTaskOut]:
-    """取消任务（CR-22 实现）。"""
-    raise AppError(NOT_IMPLEMENTED)
+    principal: StaffDep,
+    request: Request,
+    service: ReviewServiceDep,
+    task_id: Annotated[UUID, Path()],
+) -> dict[str, Any]:
+    """取消未结束的任务；worker 在下一个节点边界停止。"""
+    task = await service.cancel(actor_of(principal, request), task_id)
+    return ok(task_out(task).model_dump(mode="json"))
 
 
 @router.get(

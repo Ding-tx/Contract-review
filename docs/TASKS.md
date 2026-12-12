@@ -222,7 +222,7 @@
   - 依赖：CR-18
   - 文件范围：`SVC/src/contract_review/api/routes_feedback.py`、`SVC/src/contract_review/api/routes_reviews.py`（findings 列表）
   - 完成标准：契约测试通过；反馈可覆盖修改
-- [ ] **CR-22 回调与取消**
+- [x] **CR-22 回调与取消**
   - 依赖：CR-18
   - 完成标准：UC8 通过；取消后 worker 在下一个节点边界停止
 - [ ] **CR-23 日志脱敏与审计验收**

@@ -16,8 +16,8 @@ from adp_core.logging import get_logger
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 
-from contract_review.domain.models import TERMINAL_STATUSES
-from contract_review.domain.ports import TaskStateStore
+from contract_review.domain.models import TERMINAL_STATUSES, ReviewTask
+from contract_review.domain.ports import CallbackNotifier, TaskStateStore
 from contract_review.domain.review.workflow import NODE_PROGRESS, ReviewState
 
 _log = get_logger(__name__)
@@ -26,20 +26,47 @@ _log = get_logger(__name__)
 class ReviewRunner:
     """worker 调用的审查执行器（与 Celery 无关，便于单测）。"""
 
-    def __init__(self, store: TaskStateStore, graph: CompiledStateGraph[Any]) -> None:
-        """``graph`` 由 ``build_review_graph`` 创建。"""
+    def __init__(
+        self,
+        store: TaskStateStore,
+        graph: CompiledStateGraph[Any],
+        notifier: CallbackNotifier | None = None,
+    ) -> None:
+        """``graph`` 由 ``build_review_graph`` 创建；``notifier`` 为空时不回调。"""
         self.store = store
         self.graph = graph
+        self.notifier = notifier
 
     async def run(self, task_id: UUID) -> str:
-        """执行任务，返回最终状态；已结束或不存在的任务直接跳过（重复投递时幂等）。"""
+        """执行任务并在结束（含取消）后回调一次。"""
         task = await self.store.load(task_id)
         if task is None:
             _log.warning("review_task_missing", task_id=str(task_id))
             return "missing"
-        if task.status in TERMINAL_STATUSES:
+        if task.status in TERMINAL_STATUSES:  # 重复投递：幂等跳过，也不再回调
             _log.info("review_task_already_finished", task_id=str(task_id), status=task.status)
+            if task.status == "cancelled" and task.started_at is None:
+                await self._notify(task_id)  # 排队中即被取消：worker 首次取到时回调
             return task.status
+        status = await self._execute(task)
+        await self._notify(task_id)
+        return status
+
+    async def _notify(self, task_id: UUID) -> None:
+        """按库中最新状态回调（至少一次；接收方按 task_id 幂等）。"""
+        if self.notifier is None:
+            return
+        task = await self.store.load(task_id)
+        if task is not None and task.callback_url and task.status in TERMINAL_STATUSES:
+            await self.notifier.notify(task)
+
+    async def _cancelled(self, task_id: UUID) -> bool:
+        task = await self.store.load(task_id)
+        return task is not None and task.status == "cancelled"
+
+    async def _execute(self, task: ReviewTask) -> str:
+        """跑状态图并写结束状态，返回 succeeded / failed / cancelled。"""
+        task_id = task.id
         started = time.monotonic()
         config: RunnableConfig = {"configurable": {"thread_id": str(task_id)}}
         resume = False
@@ -68,6 +95,10 @@ class ReviewRunner:
                     if node in NODE_PROGRESS:
                         status, progress = NODE_PROGRESS[node]
                         await self.store.set_progress(task_id, status, progress)
+                if await self._cancelled(task_id):  # 节点边界检查取消
+                    _log.info("review_stopped_cancelled", task_id=str(task_id))
+                    await self._drop_checkpoints(task_id)
+                    return "cancelled"
             if self.graph.checkpointer is not None:  # 续跑时 stats 可能在之前的执行中产生
                 final = await self.graph.aget_state(config)
                 stats = dict(final.values.get("stats") or stats)

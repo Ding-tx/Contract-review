@@ -11,10 +11,11 @@ from adp_core.storage import Storage
 from adp_llm import Gateway
 from sqlalchemy.pool import NullPool
 
-from contract_review.domain.ports import LawTools, Parser
+from contract_review.domain.ports import CallbackNotifier, LawTools, Parser
 from contract_review.domain.review.nodes import ReviewDeps, ReviewNodes
 from contract_review.domain.review.runner import ReviewRunner
 from contract_review.domain.review.workflow import build_review_graph
+from contract_review.infra.callback import HttpCallbackNotifier
 from contract_review.infra.checkpoint import postgres_checkpointer
 from contract_review.infra.docx_content import read_paragraphs
 from contract_review.infra.llm import GatewayLLM, prompt_registry
@@ -35,6 +36,7 @@ async def run_review_async(
     gateway: Gateway | None = None,
     law: LawTools | None = None,
     parser: Parser | None = None,
+    notifier: CallbackNotifier | None = None,
 ) -> str:
     """在新事件循环中执行一个任务（每次独立 engine 与检查点连接，避免跨事件循环复用）。
 
@@ -58,7 +60,11 @@ async def run_review_async(
         )
         async with postgres_checkpointer(settings.database_url) as saver:
             graph = build_review_graph(ReviewNodes(deps).as_dict(), checkpointer=saver)
-            return await ReviewRunner(SqlTaskStateStore(factory), graph).run(UUID(task_id))
+            callbacks = notifier or HttpCallbackNotifier(
+                settings.callback_secret.get_secret_value()
+            )
+            runner = ReviewRunner(SqlTaskStateStore(factory), graph, callbacks)
+            return await runner.run(UUID(task_id))
     finally:
         await engine.dispose()
 

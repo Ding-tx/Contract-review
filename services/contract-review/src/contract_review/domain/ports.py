@@ -71,6 +71,10 @@ class TaskRepo(Protocol):
         """把任务标为失败（如投递失败）。"""
         ...
 
+    async def cancel(self, tenant_id: UUID, task_id: UUID) -> bool:
+        """未结束的任务置为 cancelled（原子条件更新）；任务已结束时返回 False。"""
+        ...
+
 
 class TaskStateStore(Protocol):
     """worker 侧的任务状态读写（worker 只拿到 task_id，不限定租户）。每次调用自行提交。"""
@@ -254,4 +258,12 @@ class ResultRepo(Protocol):
 
     async def add_feedback(self, tenant_id: UUID, feedback: Feedback) -> None:
         """追加一条反馈（保留历史，最近一次为当前状态）。"""
+        ...
+
+
+class CallbackNotifier(Protocol):
+    """任务结束回调（infra.callback.HttpCallbackNotifier 实现）。失败只记日志，不抛出。"""
+
+    async def notify(self, task: ReviewTask) -> bool:
+        """POST 到 ``task.callback_url``；返回是否送达（2xx）。"""
         ...

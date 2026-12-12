@@ -13,7 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from contract_review.domain.checklists import ChecklistSpec, parse_checklist
 from contract_review.domain.findings import Finding, LawRef
-from contract_review.domain.models import AuditEvent, Contract, ReviewTask, TaskStatus
+from contract_review.domain.models import (
+    TERMINAL_STATUSES,
+    AuditEvent,
+    Contract,
+    ReviewTask,
+    TaskStatus,
+)
 from contract_review.domain.ports import DuplicateContractError
 from contract_review.domain.results import Feedback, StoredFinding
 from contract_review.infra import orm
@@ -145,6 +151,19 @@ class SqlTaskRepo:
         )
         return None if row is None else _task(row)
 
+    async def cancel(self, tenant_id: UUID, task_id: UUID) -> bool:
+        """条件更新：只有未结束的任务会被置为 cancelled。"""
+        result = await self.session.execute(
+            update(orm.ReviewTask)
+            .where(
+                orm.ReviewTask.tenant_id == tenant_id,
+                orm.ReviewTask.id == task_id,
+                orm.ReviewTask.status.not_in(TERMINAL_STATUSES),
+            )
+            .values(status="cancelled", finished_at=func.now())
+        )
+        return bool(result.rowcount)  # type: ignore[attr-defined]
+
     async def fail(self, task_id: UUID, error_code: int, error_message: str) -> None:
         """标为失败。"""
         await self.session.execute(
@@ -193,9 +212,15 @@ class SqlTaskStateStore:
             return None if row is None else _task(row)
 
     async def _update(self, task_id: UUID, **values: Any) -> None:
+        # 已结束（含被用户取消）的任务不再被 worker 覆盖
         async with self.session_factory() as session:
             await session.execute(
-                update(orm.ReviewTask).where(orm.ReviewTask.id == task_id).values(**values)
+                update(orm.ReviewTask)
+                .where(
+                    orm.ReviewTask.id == task_id,
+                    orm.ReviewTask.status.not_in(TERMINAL_STATUSES),
+                )
+                .values(**values)
             )
             await session.commit()
 

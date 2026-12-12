@@ -4,12 +4,16 @@
 """
 
 import asyncio
+import hashlib
+import hmac
 import io
+import json
 import uuid
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from adp_core.auth import Principal, issue_token
 from adp_core.db import create_session_factory
@@ -22,11 +26,16 @@ from contract_review.api.routes_reviews import DOCX_MEDIA_TYPE
 from contract_review.domain.review.nodes import ReviewDeps, ReviewNodes
 from contract_review.domain.review.runner import ReviewRunner
 from contract_review.domain.review.workflow import NODE_PROGRESS, build_review_graph
+from contract_review.infra.callback import HttpCallbackNotifier
 from contract_review.infra.checkpoint import postgres_checkpointer
 from contract_review.infra.docx_content import read_paragraphs
 from contract_review.infra.fake_parser import FakeParser, default_fixture_dir
 from contract_review.infra.llm import GatewayLLM, prompt_registry
-from contract_review.infra.repo_sqlalchemy import SqlReviewStore, SqlTaskStateStore
+from contract_review.infra.repo_sqlalchemy import (
+    SqlReviewStore,
+    SqlTaskRepo,
+    SqlTaskStateStore,
+)
 from contract_review.main import create_app
 from contract_review.seed import seed_checklists
 from contract_review.settings import Settings
@@ -119,7 +128,7 @@ class Env:
         await asyncio.to_thread(migrate.upgrade, self.url, "head")
         await seed_checklists(self.settings, SEED)
 
-    async def create_task(self) -> tuple[str, str, AsyncClient, Any]:
+    async def create_task(self, **body: Any) -> tuple[str, str, AsyncClient, Any]:
         app = create_app(self.settings, storage=self.storage, readiness_checks=[], queue=Queue())
         principal = Principal(
             sub=str(uuid.uuid4()), tenant_id=self.settings.default_tenant_id, role="legal_staff"
@@ -129,7 +138,7 @@ class Env:
         client = AsyncClient(transport=ASGITransport(app=app), base_url="http://t", headers=headers)
         up = await client.post("/api/v1/contracts", files={"file": ("a.docx", _unique_sample())})
         contract_id = up.json()["data"]["id"]
-        created = await client.post("/api/v1/reviews", json={"contract_id": contract_id})
+        created = await client.post("/api/v1/reviews", json={"contract_id": contract_id, **body})
         task = created.json()["data"]
         assert (task["status"], task["progress"]) == ("pending", 0)
         return task["id"], contract_id, client, app
@@ -299,4 +308,114 @@ async def test_uc7_resume_after_worker_killed(make_settings: Callable[..., Setti
         "SELECT count(*) AS n FROM lg_checkpoint.checkpoints WHERE thread_id = :t", t=task_id
     )
     assert checkpoints[0].n == 0  # 任务结束后检查点已删除（含条款原文）
+    await _cleanup(env, contract_id)
+
+
+# ---------- CR-22：UC8 回调、取消 ----------
+
+
+class RecordingTransport(httpx.AsyncBaseTransport):
+    def __init__(self) -> None:
+        self.requests: list[httpx.Request] = []
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        await request.aread()
+        self.requests.append(request)
+        return httpx.Response(200)
+
+
+async def test_uc8_callback_once_with_verifiable_signature(
+    make_settings: Callable[..., Settings],
+) -> None:
+    env = Env(make_settings)
+    await env.prepare()
+    task_id, contract_id, client, app = await env.create_task(
+        callback_url="https://callback.example.com/review"
+    )
+    await client.aclose()
+    await app.state.container.engine.dispose()
+    transport = RecordingTransport()
+    secret = env.settings.callback_secret.get_secret_value()
+    notifier = HttpCallbackNotifier(secret, transport=transport)
+    kw: dict[str, Any] = {"storage": env.storage, "gateway": env.gateway, "law": FakeLaw()}
+    assert await run_review_async(task_id, env.settings, notifier=notifier, **kw) == "succeeded"
+    assert await run_review_async(task_id, env.settings, notifier=notifier, **kw) == "succeeded"
+    (req,) = transport.requests  # 重复投递不再回调
+    assert str(req.url) == "https://callback.example.com/review"
+    expected = hmac.new(secret.encode(), req.content, hashlib.sha256).hexdigest()
+    assert req.headers["X-Signature"] == expected
+    payload = json.loads(req.content)
+    assert (payload["task_id"], payload["status"]) == (task_id, "succeeded")
+    assert payload["stats"]["findings"] > 0
+    await _cleanup(env, contract_id)
+
+
+async def test_cancel_stops_worker_at_next_node_boundary(
+    make_settings: Callable[..., Settings],
+) -> None:
+    env = Env(make_settings)
+    await env.prepare()
+    task_id, contract_id, client, app = await env.create_task(
+        callback_url="https://callback.example.com/review"
+    )
+    tid = uuid.UUID(task_id)
+    tenant = uuid.UUID(env.settings.default_tenant_id)
+    visited: list[str] = []
+    transport = RecordingTransport()
+    engine = make_test_engine()
+    try:
+        factory = create_session_factory(engine)
+        deps = ReviewDeps(
+            store=SqlReviewStore(factory),
+            files=env.storage,
+            parser=CountingParser(),
+            read_paragraphs=read_paragraphs,
+            llm=GatewayLLM(env.gateway),
+            prompts=prompt_registry(),
+            law=FakeLaw(),
+        )
+        real = ReviewNodes(deps).as_dict()
+
+        async def classify_then_cancel(state: Any) -> dict[str, Any]:
+            out: dict[str, Any] = await real["classify"](state)
+            resp = await client.post(f"/api/v1/reviews/{task_id}/cancel")  # 用户点取消
+            assert resp.json()["data"]["status"] == "cancelled"
+            visited.append("classify")
+            return out
+
+        async def must_not_run(state: Any) -> dict[str, Any]:
+            visited.append("rule_checks")
+            return {}
+
+        nodes = {**real, "classify": classify_then_cancel, "rule_checks": must_not_run}
+        async with postgres_checkpointer(env.url) as saver:
+            graph = build_review_graph(nodes, checkpointer=saver)
+            notifier = HttpCallbackNotifier("s", transport=transport)
+            runner = ReviewRunner(SqlTaskStateStore(factory), graph, notifier)
+            assert await runner.run(tid) == "cancelled"
+        again = await client.post(f"/api/v1/reviews/{task_id}/cancel")
+        async with factory() as session:
+            done = await SqlTaskRepo(session).cancel(tenant, tid)
+    finally:
+        await engine.dispose()
+        await client.aclose()
+        await app.state.container.engine.dispose()
+    assert visited == ["classify"]
+    rows = await _rows(
+        "SELECT status, finished_at FROM contract_review.review_tasks WHERE id = :t", t=tid
+    )
+    assert rows[0].status == "cancelled" and rows[0].finished_at is not None
+    assert (again.status_code, again.json()["data"]["status"]) == (200, "cancelled")
+    assert done is False
+    assert [json.loads(r.content)["status"] for r in transport.requests] == ["cancelled"]
+    audit = await _rows(
+        "SELECT count(*) AS n FROM contract_review.audit_logs "
+        "WHERE action = 'cancel_review' AND target_id = :t",
+        t=tid,
+    )
+    assert audit[0].n == 1
+    checkpoints = await _rows(
+        "SELECT count(*) AS n FROM lg_checkpoint.checkpoints WHERE thread_id = :t", t=task_id
+    )
+    assert checkpoints[0].n == 0
     await _cleanup(env, contract_id)
