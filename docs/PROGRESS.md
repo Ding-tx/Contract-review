@@ -1,8 +1,8 @@
 # PROGRESS · 合同初审助手（contract-review）
 
 ## 当前状态（每次更新覆盖本节）
-- 当前阶段 / 里程碑：阶段 1 / M3（审查 workflow）进行中：CR-10～CR-13 已完成，待 PR 合并；M2 已合并（PR 9）
-- 下一个任务：CR-14（混合检索）
+- 当前阶段 / 里程碑：阶段 1 / M3（审查 workflow）开发完成：CR-14～CR-19 已完成，待 PR 合并；CR-10～CR-13 已合并（PR 10，合并后 main CI 全绿）
+- 下一个任务：CR-20（批注版 Word 导出，M4）
 - 阻塞项（[!] 任务及原因）：无
 - 待人工验收 / 待验证清单：
   - 待验证：仓库 Dockerfile 原样构建（云端沙箱拉不到 ghcr.io 的 uv 镜像、访问不了 deb.debian.org，只用临时 Dockerfile 验证过，见 CR-01；main CI 不构建应用镜像）。请在你的机器执行 `make up PROFILE=app` 确认
@@ -13,8 +13,10 @@
   - 需要你审定：8 份审查清单（CR-12，`deploy/seed/contract-review/checklists/`）为 AI 起草的开发用版本，每类 5 到 6 项，请法务主管提供或审定正式清单后重新 `make seed S=contract-review`
   - 待验证：法规检索在完整法规库上的 law_search 评测（CR-14）。放入完整法规、配置 embed / rerank 端点并重新导入后执行 `make eval P=contract-review SUBSET=law_search`（需 `CR_MCP_LAW_URL` 指向 mcp-law-search），按真实语料补充难例
   - 待人工验收：UC9 MCP 复用（CR-15）。`make up PROFILE=app` 后用 MCP Inspector（`npx @modelcontextprotocol/inspector`）以 Streamable HTTP 连接 `http://<主机>:8201/mcp`，Header `Authorization: Bearer <MCPLAW_TOKENS 中的一个>`，调 `search_law`（query="违约金过高"），应返回《民法典》第585条
+  - 待验证：findings / citation 真实模型评测（CR-19）。配置 `ADP_LLM_ENDPOINTS` 的 chat-main、chat-fast，起 mcp-law-search 并导入法规后执行 `make eval P=contract-review SUBSET=findings` 和 `SUBSET=citation`，结果写本文件；未达 baseline 时拆调优任务 CR-19a…
+  - 待验证：审查 workflow 端到端（CR-18）真实模型下的耗时与效果（UC1 / UC7 在真实 worker 上复核：任务执行中 `docker kill` worker 后重启，应从中断节点续跑）
   - 人工事项（并行，不阻塞）：审核 `evals/contract-review/findings.jsonl` 的 67 条 AI 起草金标准，审核通过的记录把 `reviewed` 改为 `true`（生成器重新生成时会保留）
-- 评测最新结果：segmentation.f1 = 1.000（24 份，2026-12-12，≥ 0.95 ✅）；law_search recall@5 = 0.975、mrr@10 = 0.828（40 条，开发语料，2026-12-12 ✅）；classify 待模型端点；findings 待 CR-18 / CR-19 接入
+- 评测最新结果：segmentation.f1 = 1.000（24 份，2026-12-12，≥ 0.95 ✅）；law_search recall@5 = 0.975、mrr@10 = 0.828（40 条，开发语料，2026-12-12 ✅）；classify 待模型端点；findings / citation 已接入（CR-19），待模型端点
 - 使用中的版本：Prompt classify=v1 checklist_item=v1 agent_system=v1；清单 8 类均为 2025.06（purchase 原 5 项 + AI 起草）
 
 ## 人工决定（只由人填写；AI 遇到【需人工确认】先查这里）
@@ -637,3 +639,13 @@
 - 开 PR 前自审（涉及数据处理）：读合同、清单、写意见都限定租户；日志只有 ID、计数和错误码；检查点含条款原文，任务结束即删除；新增 MinIO 中间文件归入 180 天保留清理范围（已写入数据模型 §5，清理任务属后续任务）。
 - 新增依赖：`langgraph-checkpoint-postgres>=3.2.1,<3.3`（技术设计指定的检查点实现；3.3.0 两天前发布且把 orjson 换成新库 meteorjson，出于供应链谨慎暂不跟进）、`psycopg[binary]>=3.2,<4`（该检查点库的驱动，binary 版免装 libpq）
 - 下一步：CR-19（findings 评测）
+
+## 2026-12-12 · CR-19 findings 评测
+- 状态：完成（真实模型评测待验，见待验证清单）
+- 改动：`contract_review/evals.py`：`run_workflow_case`（进程内跑完整 workflow）、`model_findings_target`（真实模型 + 法规 MCP，findings 与 citation 共用结果）、新增 citation 子集与 `pass_rate` / `dropped_ratio_max` 指标；`tests/unit/test_evals.py`；评测与验收 §3 补实现说明
+- 设计要点：匹配与 findings 指标沿用 CR-09 已按 §3 实现的 `finding_matches` / `_findings_scores`；合同类型与立场取自样例，避免把识别错误算进风险召回；报告按 `reviewed`、`tags` 分组。
+- 测试：`test_run_workflow_case_and_metrics`（FakeLLM 跑 purchase-001：清单 / Agent / 规则意见、UC5 丢弃、law_unverified 不计入通过率、findings 与 citation 指标计算）；原 `test_unwired_targets_raise`（断言 findings target 抛"未实现"）随接入删除，改为 `test_findings_and_citation_use_workflow_target`
+- 验证：`make lint` ✅；`make test-fast` ✅（437 passed）；本机 `make eval … SUBSET=findings --limit 2` 能跑通流程，因模型端点为占位地址，每个样例按设计报 20004，指标为 0
+- 完成标准逐条：按 §3 匹配和指标 ✅ · 报告按 tags 分组 ✅ · 真实模型跑一次：云端无模型端点，按规程 §8 写入待验证清单 · 未达 baseline 时拆调优任务：待真实结果出来后执行
+- 新增依赖 / 配置：无
+- 下一步：M3 完成，等待 PR 合并；之后是 M4（CR-20 批注版 Word 导出）

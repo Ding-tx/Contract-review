@@ -208,7 +208,7 @@
   - 依赖：CR-11、CR-17
   - 文件范围：`SVC/src/contract_review/domain/review/workflow.py`、`SVC/src/contract_review/workers/tasks.py`
   - 完成标准：完整状态图跑通；PostgresSaver 检查点；UC7 集成测试通过；进度百分比按节点更新
-- [ ] **CR-19 findings 评测**
+- [x] **CR-19 findings 评测**（真实模型评测待验）
   - 依赖：CR-18
   - 文件范围：`SVC/src/contract_review/evals.py`
   - 完成标准：按评测与验收 §3 实现匹配和指标；报告按 tags 分组；真实模型跑一次，结果写 PROGRESS。未达 baseline 时拆出调优任务（CR-19a…）而不是改阈值
